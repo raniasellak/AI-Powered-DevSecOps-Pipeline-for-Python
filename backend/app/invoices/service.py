@@ -177,3 +177,52 @@ def log_action(
     )
     db.add(entry)
     db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Paiement confirmé (appelé par le webhook de P4 — cf. docs/contrat.md)
+# ---------------------------------------------------------------------------
+
+def mark_invoice_paid(invoice_id: uuid.UUID, db: Session) -> Invoice:
+    """
+    Marque la facture comme payée après un webhook de paiement validé (P4).
+
+    - Seul point d'entrée qui fait passer une mission à « paid » : c'est ce
+      statut qui alimente l'historique du freelance (pas d'entrée inventée).
+    - Idempotent : un webhook rejoué ou un double clic ne crée ni second
+      passage à « paid », ni seconde ligne d'audit, ni seconde preuve.
+    - Refuse si la mission n'est pas au statut « invoiced ».
+    - Ancre le hash de la facture (preuve blockchain) et journalise l'action.
+    """
+    invoice = db.query(Invoice).filter(Invoice.id == invoice_id).first()
+    if not invoice:
+        raise ValueError("Facture introuvable")
+
+    # Verrou de ligne (effectif sur PostgreSQL) contre deux webhooks simultanés
+    mission = (
+        db.query(Mission)
+        .filter(Mission.id == invoice.mission_id)
+        .with_for_update()
+        .first()
+    )
+    if not mission:
+        raise ValueError("Mission introuvable")
+
+    if mission.status == "paid":
+        return invoice  # déjà traité : rejeu ignoré
+    if mission.status != "invoiced":
+        raise ValueError("La mission doit être facturée avant d'être payée")
+
+    mission.status = "paid"
+    mission.paid_at = datetime.now(timezone.utc)
+    db.add(AuditLog(
+        actor_id=mission.client_id,  # le payeur ; le webhook n'a pas d'utilisateur connecté
+        action="invoice.paid",
+        resource="invoice",
+        resource_id=str(invoice.id),
+        detail="source=payment_webhook",
+    ))
+    # anchor_to_blockchain commite la mise à jour, l'audit et la preuve ensemble
+    anchor_to_blockchain(invoice, db)
+    db.refresh(invoice)
+    return invoice

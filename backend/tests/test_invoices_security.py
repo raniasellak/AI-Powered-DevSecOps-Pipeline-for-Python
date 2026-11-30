@@ -17,8 +17,12 @@ from app.database import Base, get_db
 from app.main import app
 from app.auth.models import User
 from app.auth.security import hash_password
-from app.invoices.models import Invoice, Mission
-from app.invoices.service import consume_pay_link, create_invoice_for_mission
+from app.invoices.models import AuditLog, BlockchainProof, Invoice, Mission
+from app.invoices.service import (
+    consume_pay_link,
+    create_invoice_for_mission,
+    mark_invoice_paid,
+)
 
 # ---------------------------------------------------------------------------
 # Base de données en mémoire pour les tests
@@ -192,3 +196,51 @@ def test_history_only_contains_paid_missions(db, freelance, client_user):
     ).all()
 
     assert len(paid_missions) == 0
+
+
+# ---------------------------------------------------------------------------
+# Test 5 : mark_invoice_paid (contrat avec le webhook de P4)
+# ---------------------------------------------------------------------------
+
+def test_mark_invoice_paid_updates_mission_history_and_proof(db, confirmed_mission):
+    """Un paiement confirmé passe la mission à 'paid', ancre le hash et journalise."""
+    invoice = create_invoice_for_mission(confirmed_mission.id, db)
+
+    mark_invoice_paid(invoice.id, db)
+
+    mission = db.query(Mission).filter(Mission.id == confirmed_mission.id).first()
+    db.refresh(mission)
+    assert mission.status == "paid"
+    assert mission.paid_at is not None
+    proof = db.query(BlockchainProof).filter(BlockchainProof.invoice_id == invoice.id).first()
+    assert proof is not None and proof.content_hash == invoice.content_hash
+    logs = db.query(AuditLog).filter(AuditLog.action == "invoice.paid").all()
+    assert len(logs) == 1 and logs[0].resource_id == str(invoice.id)
+
+
+def test_mark_invoice_paid_is_idempotent(db, confirmed_mission):
+    """Un webhook rejoué ne crée ni second audit ni seconde preuve."""
+    invoice = create_invoice_for_mission(confirmed_mission.id, db)
+
+    mark_invoice_paid(invoice.id, db)
+    mark_invoice_paid(invoice.id, db)
+
+    assert db.query(AuditLog).filter(AuditLog.action == "invoice.paid").count() == 1
+    assert db.query(BlockchainProof).filter(BlockchainProof.invoice_id == invoice.id).count() == 1
+
+
+def test_mark_invoice_paid_unknown_invoice_is_rejected(db):
+    """Un identifiant de facture inconnu est refusé."""
+    with pytest.raises(ValueError, match="introuvable"):
+        mark_invoice_paid(uuid.uuid4(), db)
+
+
+def test_mark_invoice_paid_requires_invoiced_mission(db, confirmed_mission):
+    """Impossible de payer une mission qui n'est pas au statut 'invoiced'."""
+    invoice = create_invoice_for_mission(confirmed_mission.id, db)
+    db.query(Mission).filter(Mission.id == confirmed_mission.id).update({"status": "confirmed"})
+    db.commit()
+
+    with pytest.raises(ValueError, match="facturée"):
+        mark_invoice_paid(invoice.id, db)
+    assert db.query(AuditLog).filter(AuditLog.action == "invoice.paid").count() == 0
