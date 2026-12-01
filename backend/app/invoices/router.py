@@ -134,8 +134,20 @@ def get_pay_link(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Génère un lien de paiement signé à usage unique (valable 48h)."""
-    base_url = str(request.base_url).rstrip("/")
+    """
+    Génère un lien de paiement signé à usage unique (valable 48h).
+    Réservé au freelance de la mission (ou à un admin) : sinon n'importe quel
+    utilisateur connecté pourrait obtenir le lien de paiement d'une autre facture.
+    """
+    invoice = db.query(Invoice).filter(Invoice.id == invoice_id).first()
+    if not invoice:
+        raise HTTPException(status_code=404, detail="Facture introuvable")
+    mission = db.query(Mission).filter(Mission.id == invoice.mission_id).first()
+    if current_user.role != "admin" and (mission is None or mission.freelance_id != current_user.id):
+        raise HTTPException(status_code=403, detail="Accès interdit")
+
+    # le lien pointe vers la route GET /v1/pay/{token} de ce routeur
+    base_url = str(request.base_url).rstrip("/") + router.prefix
     try:
         result = generate_pay_link(invoice_id, base_url, db)
     except ValueError as e:

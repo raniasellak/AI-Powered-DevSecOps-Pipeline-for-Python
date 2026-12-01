@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from .models import AuditLog, BlockchainProof, Invoice, Mission
+from .utils import hash_token
 
 # Durée de validité du lien de paiement
 SIGNED_LINK_TTL_HOURS = 48
@@ -70,22 +71,60 @@ def create_invoice_for_mission(mission_id: uuid.UUID, db: Session) -> Invoice:
 # Lien signé à usage limité
 # ---------------------------------------------------------------------------
 
-def _sign_token(invoice_id: uuid.UUID, expires_at: datetime) -> str:
-    """Génère un token HMAC signé avec la clé JWT."""
-    payload = f"{invoice_id}|{expires_at.isoformat()}"
-    sig = hmac.new(
+# Format du token (tous les caractères sont sûrs dans une URL) :
+#     <invoice_id hex>.<expiration unix>.<nonce aléatoire>.<signature HMAC-SHA256>
+# - la signature couvre l'identifiant de facture, l'expiration et le nonce :
+#   impossible de forger un lien ou de prolonger sa durée sans la clé serveur ;
+# - la base ne stocke que le SHA-256 du token (comme un mot de passe) : une fuite
+#   de la base ne donne pas de lien de paiement utilisable ;
+# - générer un nouveau lien remplace le hash stocké, donc invalide l'ancien.
+
+_TOKEN_PURPOSE = "invoice-pay-link"
+
+
+def _token_signature(invoice_hex: str, expires_ts: int, nonce: str) -> str:
+    message = f"{_TOKEN_PURPOSE}|{invoice_hex}|{expires_ts}|{nonce}"
+    return hmac.new(
         settings.jwt_secret_key.encode(),
-        payload.encode(),
+        message.encode(),
         hashlib.sha256,
     ).hexdigest()
-    raw = secrets.token_urlsafe(16)
-    return f"{raw}.{sig}"
+
+
+def _build_pay_token(invoice_id: uuid.UUID, expires_at: datetime) -> str:
+    """Construit un token signé pour une facture et une date d'expiration."""
+    invoice_hex = invoice_id.hex
+    expires_ts = int(expires_at.timestamp())
+    nonce = secrets.token_urlsafe(16)
+    return f"{invoice_hex}.{expires_ts}.{nonce}.{_token_signature(invoice_hex, expires_ts, nonce)}"
+
+
+def _parse_pay_token(token: str) -> tuple[uuid.UUID, int]:
+    """
+    Vérifie la forme et la signature du token.
+    Retourne (invoice_id, expiration unix) ; lève ValueError("Lien invalide") sinon.
+    """
+    parts = token.split(".")
+    if len(parts) != 4:
+        raise ValueError("Lien invalide")
+    invoice_hex, expires_raw, nonce, signature = parts
+    try:
+        invoice_id = uuid.UUID(hex=invoice_hex)
+        expires_ts = int(expires_raw)
+    except ValueError:
+        raise ValueError("Lien invalide") from None
+    expected = _token_signature(invoice_hex, expires_ts, nonce)
+    # comparaison en temps constant : pas de fuite de la signature par le timing
+    if not hmac.compare_digest(expected, signature):
+        raise ValueError("Lien invalide")
+    return invoice_id, expires_ts
 
 
 def generate_pay_link(invoice_id: uuid.UUID, base_url: str, db: Session) -> dict:
     """
     Crée un token signé à usage unique valable SIGNED_LINK_TTL_HOURS heures.
     Retourne l'URL de paiement et la date d'expiration.
+    Le token en clair n'est renvoyé qu'ici : seul son hash est stocké.
     """
     invoice = db.query(Invoice).filter(Invoice.id == invoice_id).first()
     if not invoice:
@@ -94,9 +133,9 @@ def generate_pay_link(invoice_id: uuid.UUID, base_url: str, db: Session) -> dict
         raise ValueError("Le lien de paiement a déjà été utilisé")
 
     expires_at = datetime.now(timezone.utc) + timedelta(hours=SIGNED_LINK_TTL_HOURS)
-    token = _sign_token(invoice_id, expires_at)
+    token = _build_pay_token(invoice.id, expires_at)
 
-    invoice.signed_token = token
+    invoice.signed_token = hash_token(token)
     invoice.token_expires_at = expires_at
     db.commit()
 
@@ -109,14 +148,26 @@ def generate_pay_link(invoice_id: uuid.UUID, base_url: str, db: Session) -> dict
 def consume_pay_link(token: str, db: Session) -> Invoice:
     """
     Valide et consomme un lien de paiement.
-    - Vérifie que le token existe, n'est pas expiré et n'a pas déjà été utilisé.
+    - Refuse un token mal formé ou dont la signature HMAC est fausse.
+    - Refuse un token qui n'est pas le dernier lien émis pour la facture.
+    - Refuse un lien déjà utilisé ou expiré.
     """
-    invoice = db.query(Invoice).filter(Invoice.signed_token == token).first()
+    invoice_id, expires_ts = _parse_pay_token(token)
+
+    invoice = db.query(Invoice).filter(
+        Invoice.id == invoice_id,
+        Invoice.signed_token == hash_token(token),
+    ).first()
     if not invoice:
         raise ValueError("Lien invalide")
     if invoice.token_used:
         raise ValueError("Lien déjà utilisé")
-    if invoice.token_expires_at.replace(tzinfo=None) < datetime.now(timezone.utc).replace(tzinfo=None):
+
+    now = datetime.now(timezone.utc)
+    stored_expiry = invoice.token_expires_at
+    if stored_expiry.tzinfo is None:  # SQLite relit les dates sans fuseau
+        stored_expiry = stored_expiry.replace(tzinfo=timezone.utc)
+    if now.timestamp() >= expires_ts or now >= stored_expiry:
         raise ValueError("Lien expiré")
 
     invoice.token_used = True

@@ -16,13 +16,16 @@ from sqlalchemy.orm import sessionmaker
 from app.database import Base, get_db
 from app.main import app
 from app.auth.models import User
-from app.auth.security import hash_password
+from app.auth.security import create_access_token, hash_password
 from app.invoices.models import AuditLog, BlockchainProof, Invoice, Mission
 from app.invoices.service import (
+    _build_pay_token,
     consume_pay_link,
     create_invoice_for_mission,
+    generate_pay_link,
     mark_invoice_paid,
 )
+from app.invoices.utils import hash_token
 
 # ---------------------------------------------------------------------------
 # Base de données en mémoire pour les tests
@@ -146,14 +149,16 @@ def test_expired_pay_link_is_rejected(db, confirmed_mission):
     """Un lien de paiement expiré doit être refusé."""
     invoice = create_invoice_for_mission(confirmed_mission.id, db)
 
-    # Forcer l'expiration dans le passé
-    invoice.signed_token = "expired.token"
-    invoice.token_expires_at = datetime.now(timezone.utc) - timedelta(hours=1)
+    # Token correctement signé, mais dont l'expiration est dans le passé
+    expired_at = datetime.now(timezone.utc) - timedelta(hours=1)
+    token = _build_pay_token(invoice.id, expired_at)
+    invoice.signed_token = hash_token(token)
+    invoice.token_expires_at = expired_at
     invoice.token_used = False
     db.commit()
 
     with pytest.raises(ValueError, match="expiré"):
-        consume_pay_link("expired.token", db)
+        consume_pay_link(token, db)
 
 
 # ---------------------------------------------------------------------------
@@ -163,14 +168,114 @@ def test_expired_pay_link_is_rejected(db, confirmed_mission):
 def test_used_pay_link_is_rejected(db, confirmed_mission):
     """Un lien de paiement déjà consommé doit être refusé."""
     invoice = create_invoice_for_mission(confirmed_mission.id, db)
+    token = generate_pay_link(invoice.id, "http://test/v1", db)["pay_url"].rsplit("/", 1)[1]
 
-    invoice.signed_token = "used.token"
-    invoice.token_expires_at = datetime.now(timezone.utc) + timedelta(hours=48)
-    invoice.token_used = True  # déjà utilisé
-    db.commit()
+    consume_pay_link(token, db)  # premier usage : accepté
 
     with pytest.raises(ValueError, match="déjà utilisé"):
-        consume_pay_link("used.token", db)
+        consume_pay_link(token, db)
+
+
+# ---------------------------------------------------------------------------
+# Test 3 bis : token haché en base et signature HMAC vérifiée
+# ---------------------------------------------------------------------------
+
+def _token_from(link: dict) -> str:
+    return link["pay_url"].rsplit("/", 1)[1]
+
+
+def test_pay_link_token_is_stored_hashed(db, confirmed_mission):
+    """La base ne contient que le SHA-256 du token, jamais le token en clair."""
+    invoice = create_invoice_for_mission(confirmed_mission.id, db)
+    token = _token_from(generate_pay_link(invoice.id, "http://test/v1", db))
+
+    db.refresh(invoice)
+    assert invoice.signed_token == hash_token(token)
+    assert token not in invoice.signed_token
+
+
+def test_valid_pay_link_is_accepted_once(db, confirmed_mission):
+    """Un lien valide renvoie la facture et devient inutilisable."""
+    invoice = create_invoice_for_mission(confirmed_mission.id, db)
+    token = _token_from(generate_pay_link(invoice.id, "http://test/v1", db))
+
+    paid = consume_pay_link(token, db)
+    assert paid.id == invoice.id
+    assert paid.token_used is True
+
+
+def test_tampered_signature_is_rejected(db, confirmed_mission):
+    """Modifier un seul caractère de la signature rend le lien invalide."""
+    invoice = create_invoice_for_mission(confirmed_mission.id, db)
+    token = _token_from(generate_pay_link(invoice.id, "http://test/v1", db))
+    forged = token[:-1] + ("0" if token[-1] != "0" else "1")
+
+    with pytest.raises(ValueError, match="invalide"):
+        consume_pay_link(forged, db)
+
+
+def test_extended_expiry_is_rejected(db, confirmed_mission):
+    """Prolonger l'expiration dans le token casse la signature."""
+    invoice = create_invoice_for_mission(confirmed_mission.id, db)
+    token = _token_from(generate_pay_link(invoice.id, "http://test/v1", db))
+    inv_hex, exp, nonce, sig = token.split(".")
+    forged = f"{inv_hex}.{int(exp) + 365 * 24 * 3600}.{nonce}.{sig}"
+
+    with pytest.raises(ValueError, match="invalide"):
+        consume_pay_link(forged, db)
+
+
+def test_link_signed_with_other_key_is_rejected(db, confirmed_mission, monkeypatch):
+    """Un token signé avec une autre clé que celle du serveur est refusé."""
+    from app.config import settings
+
+    invoice = create_invoice_for_mission(confirmed_mission.id, db)
+    monkeypatch.setattr(settings, "jwt_secret_key", "cle-de-l-attaquant")
+    forged = _build_pay_token(invoice.id, datetime.now(timezone.utc) + timedelta(hours=1))
+    invoice.signed_token = hash_token(forged)  # même si le hash était en base
+    db.commit()
+    monkeypatch.undo()
+
+    with pytest.raises(ValueError, match="invalide"):
+        consume_pay_link(forged, db)
+
+
+@pytest.mark.parametrize("bad", ["", "abc", "a.b.c.d", "x" * 300])
+def test_malformed_token_is_rejected(db, bad):
+    with pytest.raises(ValueError, match="invalide"):
+        consume_pay_link(bad, db)
+
+
+def test_new_link_invalidates_previous_one(db, confirmed_mission):
+    """Seul le dernier lien émis pour une facture est utilisable."""
+    invoice = create_invoice_for_mission(confirmed_mission.id, db)
+    old = _token_from(generate_pay_link(invoice.id, "http://test/v1", db))
+    new = _token_from(generate_pay_link(invoice.id, "http://test/v1", db))
+
+    with pytest.raises(ValueError, match="invalide"):
+        consume_pay_link(old, db)
+    assert consume_pay_link(new, db).id == invoice.id
+
+
+def test_only_mission_freelance_can_generate_pay_link(db, confirmed_mission, client_user):
+    """Un autre utilisateur connecté ne peut pas obtenir le lien d'une facture (IDOR)."""
+    invoice = create_invoice_for_mission(confirmed_mission.id, db)
+    api = TestClient(app)
+
+    def headers(user):
+        return {"Authorization": f"Bearer {create_access_token(user.id, user.role)}"}
+
+    denied = api.post(f"/v1/invoices/{invoice.id}/pay-link", headers=headers(client_user))
+    assert denied.status_code == 403
+
+    owner = db.query(User).filter(User.id == confirmed_mission.freelance_id).first()
+    ok = api.post(f"/v1/invoices/{invoice.id}/pay-link", headers=headers(owner))
+    assert ok.status_code == 200
+    token = ok.json()["pay_url"].split("/v1/pay/", 1)[1]
+
+    # le lien renvoyé pointe bien vers la route publique de paiement
+    paid = api.get(f"/v1/pay/{token}")
+    assert paid.status_code == 200 and paid.json()["id"] == str(invoice.id)
 
 
 # ---------------------------------------------------------------------------
