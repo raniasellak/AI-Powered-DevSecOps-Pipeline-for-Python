@@ -1,0 +1,149 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+const String baseUrl = 'http://localhost:8000';
+
+class ApiService {
+  // ── Token storage ──────────────────────────────────────────────────────────
+
+  static Future<void> saveTokens(String access, String refresh) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('access_token', access);
+    await prefs.setString('refresh_token', refresh);
+  }
+
+  static Future<String?> getAccessToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('access_token');
+  }
+
+  static Future<void> clearTokens() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('access_token');
+    await prefs.remove('refresh_token');
+  }
+
+  static Map<String, String> get _jsonHeaders => {
+        'Content-Type': 'application/json',
+      };
+
+  static Future<Map<String, String>> _authHeaders() async {
+    final token = await getAccessToken();
+    return {
+      'Content-Type': 'application/json',
+      if (token != null) 'Authorization': 'Bearer $token',
+    };
+  }
+
+  // ── Auth ───────────────────────────────────────────────────────────────────
+
+  /// Login — retourne la réponse brute (peut contenir mfa_required=true)
+  static Future<Map<String, dynamic>> login(
+      String email, String password) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/login'),
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: {'username': email, 'password': password},
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    }
+    final err = jsonDecode(response.body);
+    throw Exception(err['detail'] ?? 'Échec de connexion');
+  }
+
+  /// Valide le code TOTP après login MFA
+  static Future<Map<String, dynamic>> validateMfa(
+      String tempToken, String code) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/mfa/validate'),
+      headers: _jsonHeaders,
+      body: jsonEncode({'temp_token': tempToken, 'code': code}),
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    }
+    final err = jsonDecode(response.body);
+    throw Exception(err['detail'] ?? 'Code MFA invalide');
+  }
+
+  /// Profil de l'utilisateur connecté
+  static Future<Map<String, dynamic>> getMe() async {
+    final headers = await _authHeaders();
+    final response = await http.get(
+      Uri.parse('$baseUrl/auth/me'),
+      headers: headers,
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    }
+    throw Exception('Non autorisé');
+  }
+
+  /// Logout
+  static Future<void> logout() async {
+    final prefs = await SharedPreferences.getInstance();
+    final refresh = prefs.getString('refresh_token') ?? '';
+    final headers = await _authHeaders();
+    await http.post(
+      Uri.parse('$baseUrl/auth/logout'),
+      headers: headers,
+      body: jsonEncode({'refresh_token': refresh}),
+    );
+    await clearTokens();
+  }
+
+  // ── Organisations ──────────────────────────────────────────────────────────
+
+  static Future<List<dynamic>> getMembers(String orgId) async {
+    final headers = await _authHeaders();
+    final response = await http.get(
+      Uri.parse('$baseUrl/organisations/$orgId/members'),
+      headers: headers,
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    }
+    throw Exception('Impossible de charger les membres');
+  }
+
+  static Future<Map<String, dynamic>> inviteMember(
+      String orgId, String email, String role) async {
+    final headers = await _authHeaders();
+    final response = await http.post(
+      Uri.parse('$baseUrl/organisations/$orgId/members'),
+      headers: headers,
+      body: jsonEncode({'email': email, 'org_role': role}),
+    );
+    if (response.statusCode == 201) {
+      return jsonDecode(response.body);
+    }
+    final err = jsonDecode(response.body);
+    throw Exception(err['detail'] ?? 'Invitation échouée');
+  }
+
+  static Future<void> removeMember(String orgId, String memberId) async {
+    final headers = await _authHeaders();
+    final response = await http.delete(
+      Uri.parse('$baseUrl/organisations/$orgId/members/$memberId'),
+      headers: headers,
+    );
+    if (response.statusCode != 204) {
+      final err = jsonDecode(response.body);
+      throw Exception(err['detail'] ?? 'Suppression échouée');
+    }
+  }
+
+  static Future<Map<String, dynamic>> getOrganisation(String orgId) async {
+    final headers = await _authHeaders();
+    final response = await http.get(
+      Uri.parse('$baseUrl/organisations/$orgId'),
+      headers: headers,
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    }
+    throw Exception('Organisation introuvable');
+  }
+}
