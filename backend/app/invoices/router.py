@@ -10,9 +10,11 @@ from ..database import get_db
 from .models import AuditLog, BlockchainProof, Invoice, Mission
 from .pdf import generate_invoice_pdf
 from .schemas import (
+    AuditChainStatus,
     AuditLogRead,
     BlockchainProofRead,
     HistoryEntry,
+    InvoiceIntegrity,
     InvoicePayLink,
     InvoiceRead,
     MissionCreate,
@@ -24,7 +26,10 @@ from .service import (
     create_invoice_for_mission,
     generate_pay_link,
     log_action,
+    verify_audit_chain,
+    verify_invoice_integrity,
 )
+from .utils import sha256_bytes
 
 router = APIRouter(prefix="/v1", tags=["invoices"])
 
@@ -206,8 +211,31 @@ def download_invoice_pdf(
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename={invoice.number}.pdf"},
+        headers={
+            "Content-Disposition": f"attachment; filename={invoice.number}.pdf",
+            # permet de comparer le fichier reçu avec la preuve ancrée
+            "X-Invoice-SHA256": sha256_bytes(pdf_bytes),
+        },
     )
+
+
+@router.get("/invoices/{invoice_id}/verify", response_model=InvoiceIntegrity)
+def verify_invoice(
+    invoice_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Vérifie l'intégrité d'une facture : le PDF régénéré depuis la base doit
+    avoir le même SHA-256 que celui enregistré et ancré à sa création.
+    """
+    invoice = db.query(Invoice).filter(Invoice.id == invoice_id).first()
+    if not invoice:
+        raise HTTPException(status_code=404, detail="Facture introuvable")
+    mission = db.query(Mission).filter(Mission.id == invoice.mission_id).first()
+    if current_user.role != "admin" and current_user.id not in (mission.freelance_id, mission.client_id):
+        raise HTTPException(status_code=403, detail="Accès interdit")
+    return verify_invoice_integrity(invoice, db)
 
 
 # ---------------------------------------------------------------------------
@@ -256,5 +284,16 @@ def get_audit_logs(
     """Retourne le journal d'audit — réservé aux admins."""
     if current_user.role != "admin":
         raise HTTPException(status_code=403, detail="Réservé aux admins")
-    logs = db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(500).all()
+    logs = db.query(AuditLog).order_by(AuditLog.seq.desc()).limit(500).all()
     return logs
+
+
+@router.get("/audit-logs/verify", response_model=AuditChainStatus)
+def verify_audit_logs(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Recalcule la chaîne de hash du journal — réservé aux admins."""
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Réservé aux admins")
+    return verify_audit_chain(db)

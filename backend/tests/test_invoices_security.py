@@ -349,3 +349,142 @@ def test_mark_invoice_paid_requires_invoiced_mission(db, confirmed_mission):
     with pytest.raises(ValueError, match="facturée"):
         mark_invoice_paid(invoice.id, db)
     assert db.query(AuditLog).filter(AuditLog.action == "invoice.paid").count() == 0
+
+
+# ---------------------------------------------------------------------------
+# Test 6 : journal d'audit chaîné (append-only)
+# ---------------------------------------------------------------------------
+
+from sqlalchemy import text
+
+from app.invoices.service import (
+    append_audit_entry,
+    log_action,
+    verify_audit_chain,
+    verify_invoice_integrity,
+)
+from app.invoices.utils import GENESIS_HASH, sha256_bytes
+
+
+def _fill_audit(db, user, n=3):
+    for i in range(n):
+        log_action(user.id, f"test.action{i}", "invoice", str(uuid.uuid4()), db, detail=f"d{i}")
+
+
+def test_audit_chain_is_linked_and_valid(db, freelance):
+    _fill_audit(db, freelance, 3)
+    rows = db.query(AuditLog).order_by(AuditLog.seq).all()
+
+    assert [r.seq for r in rows] == [1, 2, 3]
+    assert rows[0].prev_hash == GENESIS_HASH
+    assert rows[1].prev_hash == rows[0].entry_hash
+    assert rows[2].prev_hash == rows[1].entry_hash
+    assert verify_audit_chain(db) == {"entries": 3, "valid": True}
+
+
+def test_audit_update_via_orm_is_forbidden(db, freelance):
+    _fill_audit(db, freelance, 1)
+    row = db.query(AuditLog).first()
+    row.detail = "falsifié"
+    with pytest.raises(PermissionError):
+        db.commit()
+    db.rollback()
+
+
+def test_audit_delete_via_orm_is_forbidden(db, freelance):
+    _fill_audit(db, freelance, 1)
+    db.delete(db.query(AuditLog).first())
+    with pytest.raises(PermissionError):
+        db.commit()
+    db.rollback()
+
+
+def test_audit_sql_tampering_is_detected(db, freelance):
+    """Une modification faite directement en SQL casse la chaîne."""
+    _fill_audit(db, freelance, 3)
+    db.execute(text("UPDATE audit_logs SET detail = 'falsifié' WHERE seq = 2"))
+    db.commit()
+    db.expire_all()
+
+    assert verify_audit_chain(db)["valid"] is False
+
+
+def test_audit_sql_deletion_is_detected(db, freelance):
+    """Supprimer une ligne au milieu (ou la dernière) est détecté."""
+    _fill_audit(db, freelance, 3)
+    db.execute(text("DELETE FROM audit_logs WHERE seq = 2"))
+    db.commit()
+    db.expire_all()
+    assert verify_audit_chain(db)["valid"] is False
+
+
+def test_audit_entry_in_same_transaction_as_action(db, confirmed_mission):
+    """mark_invoice_paid trace son action dans la chaîne."""
+    invoice = create_invoice_for_mission(confirmed_mission.id, db)
+    log_action(confirmed_mission.freelance_id, "invoice.created", "invoice", str(invoice.id), db)
+    mark_invoice_paid(invoice.id, db)
+
+    actions = [r.action for r in db.query(AuditLog).order_by(AuditLog.seq)]
+    assert actions == ["invoice.created", "invoice.paid"]
+    assert verify_audit_chain(db)["valid"] is True
+
+
+# ---------------------------------------------------------------------------
+# Test 7 : hash de la facture = SHA-256 du PDF
+# ---------------------------------------------------------------------------
+
+from app.invoices.pdf import generate_invoice_pdf
+from app.invoices.service import anchor_to_blockchain
+
+
+def test_invoice_hash_is_sha256_of_pdf(db, confirmed_mission):
+    """Le PDF régénéré après relecture en base a exactement le hash enregistré."""
+    invoice = create_invoice_for_mission(confirmed_mission.id, db)
+    db.expire_all()  # force la relecture depuis la base
+    invoice = db.query(Invoice).filter(Invoice.id == invoice.id).first()
+    mission = db.query(Mission).filter(Mission.id == invoice.mission_id).first()
+
+    pdf = generate_invoice_pdf(invoice, mission)
+    assert pdf.startswith(b"%PDF")
+    assert sha256_bytes(pdf) == invoice.content_hash
+    assert generate_invoice_pdf(invoice, mission) == pdf  # déterministe
+
+
+def test_invoice_integrity_valid_then_tampered_amount_detected(db, confirmed_mission):
+    """Un montant gonflé directement en base ne correspond plus à la preuve ancrée."""
+    invoice = create_invoice_for_mission(confirmed_mission.id, db)
+    anchor_to_blockchain(invoice, db)
+    assert verify_invoice_integrity(invoice, db)["valid"] is True
+
+    db.execute(text("UPDATE invoices SET amount = 9999 WHERE id = :id"),
+               {"id": invoice.id.hex})
+    db.commit()
+    db.expire_all()
+    invoice = db.query(Invoice).filter(Invoice.id == invoice.id).first()
+    assert float(invoice.amount) == 9999.0  # la falsification a bien eu lieu
+
+    assert verify_invoice_integrity(invoice, db)["valid"] is False
+
+
+def test_verify_and_pdf_endpoints(db, confirmed_mission):
+    """Le freelance vérifie sa facture ; un inconnu reçoit 403 ; le PDF porte son hash."""
+    invoice = create_invoice_for_mission(confirmed_mission.id, db)
+    anchor_to_blockchain(invoice, db)
+    stranger = User(email="autre@test.com", password_hash=hash_password("password123456"),
+                    role="freelance", is_email_verified=True)
+    db.add(stranger)
+    db.commit()
+    api = TestClient(app)
+
+    def headers(user_id, role="freelance"):
+        return {"Authorization": f"Bearer {create_access_token(user_id, role)}"}
+
+    owner = headers(confirmed_mission.freelance_id)
+    ok = api.get(f"/v1/invoices/{invoice.id}/verify", headers=owner)
+    assert ok.status_code == 200 and ok.json()["valid"] is True
+
+    assert api.get(f"/v1/invoices/{invoice.id}/verify", headers=headers(stranger.id)).status_code == 403
+
+    pdf = api.get(f"/v1/invoices/{invoice.id}/pdf", headers=owner)
+    assert pdf.status_code == 200
+    assert pdf.headers["X-Invoice-SHA256"] == sha256_bytes(pdf.content) == invoice.content_hash

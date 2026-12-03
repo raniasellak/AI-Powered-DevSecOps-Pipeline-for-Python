@@ -1,9 +1,9 @@
 """
 Services P3 :
-  - génération de facture depuis une mission
+  - génération de facture depuis une mission (hash = SHA-256 du PDF)
   - lien signé à usage limité
   - ancrage hash blockchain (sandbox)
-  - journal d'audit append-only
+  - journal d'audit append-only, chaîné par hash
 """
 import hashlib
 import hmac
@@ -15,10 +15,12 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from .models import AuditLog, BlockchainProof, Invoice, Mission
-from .utils import hash_token
+from .pdf import generate_invoice_pdf
+from .utils import GENESIS_HASH, compute_audit_hash, hash_token, sha256_bytes, verify_chain
 
 # Durée de validité du lien de paiement
 SIGNED_LINK_TTL_HOURS = 48
+DEFAULT_TAX_RATE = 0.20
 
 
 # ---------------------------------------------------------------------------
@@ -31,6 +33,40 @@ def _next_invoice_number(db: Session) -> str:
         Invoice.number.like(f"INV-{year}-%")
     ).count()
     return f"INV-{year}-{count + 1:04d}"
+
+
+# ---------------------------------------------------------------------------
+# Hash de la facture = SHA-256 du PDF
+# ---------------------------------------------------------------------------
+
+def compute_invoice_hash(invoice: Invoice, mission: Mission) -> str:
+    """
+    SHA-256 du PDF de la facture. Le PDF est déterministe (voir pdf.py) :
+    les mêmes données en base redonnent exactement les mêmes octets, donc
+    le même hash. C'est ce hash qui est ancré (preuve blockchain).
+    """
+    return sha256_bytes(generate_invoice_pdf(invoice, mission))
+
+
+def verify_invoice_integrity(invoice: Invoice, db: Session) -> dict:
+    """
+    Régénère le PDF depuis la base et compare son hash :
+      - au hash enregistré à la création de la facture ;
+      - au hash ancré dans la preuve blockchain.
+    Une facture modifiée en base (ex. montant gonflé) ne correspond plus.
+    """
+    mission = db.query(Mission).filter(Mission.id == invoice.mission_id).first()
+    recomputed = compute_invoice_hash(invoice, mission)
+    proof = db.query(BlockchainProof).filter(BlockchainProof.invoice_id == invoice.id).first()
+    matches_stored = hmac.compare_digest(recomputed, invoice.content_hash or "")
+    matches_proof = proof is not None and hmac.compare_digest(recomputed, proof.content_hash)
+    return {
+        "invoice_id": invoice.id,
+        "recomputed_hash": recomputed,
+        "stored_hash": invoice.content_hash,
+        "anchored_hash": proof.content_hash if proof else None,
+        "valid": matches_stored and matches_proof,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -53,12 +89,17 @@ def create_invoice_for_mission(mission_id: uuid.UUID, db: Session) -> Invoice:
     if existing:
         raise ValueError("Une facture existe déjà pour cette mission")
 
+    # id, date et TVA fixés ici (et non par les valeurs par défaut de la base)
+    # car ils apparaissent dans le PDF dont on calcule le hash juste après
     invoice = Invoice(
+        id=uuid.uuid4(),
         mission_id=mission.id,
         number=_next_invoice_number(db),
         amount=mission.amount,   # montant figé
+        tax_rate=DEFAULT_TAX_RATE,
+        created_at=datetime.now(timezone.utc),
     )
-    invoice.content_hash = invoice.compute_hash()
+    invoice.content_hash = compute_invoice_hash(invoice, mission)
     db.add(invoice)
 
     mission.status = "invoiced"
@@ -210,6 +251,36 @@ def anchor_to_blockchain(invoice: Invoice, db: Session) -> BlockchainProof:
 # Journal d'audit append-only
 # ---------------------------------------------------------------------------
 
+def append_audit_entry(
+    actor_id: uuid.UUID,
+    action: str,
+    resource: str,
+    resource_id: str,
+    db: Session,
+    detail: str | None = None,
+) -> AuditLog:
+    """
+    Ajoute une ligne chaînée au journal, sans commit (l'appelant commite,
+    pour que l'action et sa trace soient enregistrées dans la même transaction).
+    """
+    last = db.query(AuditLog).order_by(AuditLog.seq.desc()).first()
+    entry = AuditLog(
+        id=uuid.uuid4(),
+        seq=(last.seq + 1) if last else 1,
+        actor_id=actor_id,
+        action=action,
+        resource=resource,
+        resource_id=resource_id,
+        detail=detail,
+        created_at=datetime.now(timezone.utc),
+        prev_hash=last.entry_hash if last else GENESIS_HASH,
+    )
+    entry.entry_hash = compute_audit_hash(entry.prev_hash, action, entry.hash_payload())
+    db.add(entry)
+    db.flush()  # la session n'a pas d'autoflush : rend la ligne visible pour la suivante
+    return entry
+
+
 def log_action(
     actor_id: uuid.UUID,
     action: str,
@@ -219,15 +290,28 @@ def log_action(
     detail: str | None = None,
 ) -> None:
     """Ajoute une entrée au journal d'audit — jamais de mise à jour ni suppression."""
-    entry = AuditLog(
-        actor_id=actor_id,
-        action=action,
-        resource=resource,
-        resource_id=resource_id,
-        detail=detail,
-    )
-    db.add(entry)
+    append_audit_entry(actor_id, action, resource, resource_id, db, detail)
     db.commit()
+
+
+def verify_audit_chain(db: Session) -> dict:
+    """
+    Recalcule toute la chaîne du journal (utils.verify_chain).
+    valid=False si une ligne a été modifiée, supprimée ou insérée hors application.
+    """
+    rows = db.query(AuditLog).order_by(AuditLog.seq).all()
+    entries = [
+        {
+            "prev_hash": row.prev_hash,
+            "event": row.action,
+            "payload": row.hash_payload(),
+            "hash": row.entry_hash,
+        }
+        for row in rows
+    ]
+    # une ligne supprimée laisse un trou dans les numéros de séquence
+    no_gap = [row.seq for row in rows] == list(range(1, len(rows) + 1))
+    return {"entries": len(rows), "valid": no_gap and verify_chain(entries)}
 
 
 # ---------------------------------------------------------------------------
@@ -266,13 +350,14 @@ def mark_invoice_paid(invoice_id: uuid.UUID, db: Session) -> Invoice:
 
     mission.status = "paid"
     mission.paid_at = datetime.now(timezone.utc)
-    db.add(AuditLog(
-        actor_id=mission.client_id,  # le payeur ; le webhook n'a pas d'utilisateur connecté
-        action="invoice.paid",
-        resource="invoice",
-        resource_id=str(invoice.id),
+    append_audit_entry(
+        mission.client_id,  # le payeur ; le webhook n'a pas d'utilisateur connecté
+        "invoice.paid",
+        "invoice",
+        str(invoice.id),
+        db,
         detail="source=payment_webhook",
-    ))
+    )
     # anchor_to_blockchain commite la mise à jour, l'audit et la preuve ensemble
     anchor_to_blockchain(invoice, db)
     db.refresh(invoice)

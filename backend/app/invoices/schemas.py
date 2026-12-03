@@ -49,12 +49,30 @@ class AuditLogRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    seq: int
     actor_id: uuid.UUID
     action: str
     resource: str
     resource_id: str
     detail: str | None
     created_at: datetime
+    prev_hash: str
+    entry_hash: str
+
+
+class AuditChainStatus(BaseModel):
+    """Résultat de la vérification de la chaîne du journal d'audit."""
+    entries: int
+    valid: bool
+
+
+class InvoiceIntegrity(BaseModel):
+    """Résultat de la vérification d'une facture contre sa preuve ancrée."""
+    invoice_id: uuid.UUID
+    recomputed_hash: str
+    stored_hash: str | None
+    anchored_hash: str | None
+    valid: bool
 
 
 class BlockchainProofRead(BaseModel):

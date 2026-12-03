@@ -1,8 +1,13 @@
 """
 Génération du PDF de facture avec ReportLab.
+
+Le PDF est DÉTERMINISTE : mêmes données => mêmes octets. C'est indispensable
+car le hash de la facture est le SHA-256 de ce PDF (voir service.py) :
+  - invariant=1 fige les métadonnées internes (date de création, identifiant) ;
+  - aucune date « maintenant » n'est imprimée, seulement la date de la facture ;
+  - le hash n'est pas imprimé dans le PDF (il dépendrait de lui-même).
 """
 import io
-from datetime import datetime, timezone
 
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm
@@ -16,7 +21,7 @@ def generate_invoice_pdf(invoice: Invoice, mission: Mission) -> bytes:
     Génère le PDF d'une facture et retourne les bytes.
     """
     buffer = io.BytesIO()
-    c = canvas.Canvas(buffer, pagesize=A4)
+    c = canvas.Canvas(buffer, pagesize=A4, invariant=1)
     width, height = A4
 
     # En-tête
@@ -57,14 +62,10 @@ def generate_invoice_pdf(invoice: Invoice, mission: Mission) -> bytes:
     c.setFont("Helvetica-Bold", 11)
     c.drawString(2 * cm, y - 2.3 * cm, f"Total TTC   :  {ttc:.2f} MAD")
 
-    # Hash blockchain
+    # Vérification d'intégrité : le SHA-256 de ce fichier est ancré (preuve blockchain)
     c.setFont("Helvetica", 8)
-    c.drawString(2 * cm, 3 * cm, "Preuve d'intégrité (SHA-256) :")
-    c.drawString(2 * cm, 2.4 * cm, invoice.content_hash or "—")
-
-    c.setFont("Helvetica", 7)
-    c.drawString(2 * cm, 1.5 * cm,
-                 f"Document généré le {datetime.now(timezone.utc).strftime('%d/%m/%Y %H:%M')} UTC")
+    c.drawString(2 * cm, 3 * cm, "Intégrité : le SHA-256 de ce PDF est ancré sur la blockchain.")
+    c.drawString(2 * cm, 2.4 * cm, f"Vérification : GET /v1/invoices/{invoice.id}/verify")
 
     c.save()
     buffer.seek(0)
