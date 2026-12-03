@@ -4,7 +4,7 @@
     "owner": "P1 - Auth & DevSecOps",
     "description": "Modèle de menaces STRIDE pour InvoicePay API (FastAPI). Couvre l'authentification MFA, la gestion des organisations RBAC, la vérification email et le pipeline DevSecOps.",
     "id": "invoicepay-v1",
-    "version": "1.0.0"
+    "version": "2.0"
   },
   "detail": {
     "contributors": [],
@@ -16,409 +16,501 @@
         "placeholder": "New STRIDE diagram description",
         "thumbnail": "./public/content/images/thumbnail.stride.jpg",
         "version": "2.0",
-        "cells": [
-          {
-            "type": "process",
-            "id": "proc-api",
-            "data": {
+        "diagramJson": {
+          "cells": [
+            {
+              "type": "tm.Actor",
+              "id": "actor-user",
+              "attrs": {
+                "text": { "text": "Utilisateur\n(Freelance / Entreprise)" }
+              },
+              "position": { "x": 50, "y": 230 },
+              "size": { "width": 160, "height": 60 },
+              "angle": 0,
+              "z": 1,
+              "data": {
+                "type": "tm.Actor",
+                "name": "Utilisateur (Freelance / Entreprise)",
+                "description": "Utilisateur final de l'application InvoicePay.",
+                "outOfScope": false,
+                "reasonOutOfScope": "",
+                "threats": [
+                  {
+                    "id": "T09",
+                    "title": "Usurpation d'identité (compte compromis)",
+                    "type": "Spoofing",
+                    "status": "Mitigated",
+                    "severity": "High",
+                    "description": "Attaquant prend le contrôle d'un compte via credential stuffing.",
+                    "mitigation": "MFA TOTP optionnel. Vérification email obligatoire. Journal de connexion. Alerte brute force Prometheus.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 9,
+                    "score": ""
+                  }
+                ]
+              }
+            },
+            {
+              "type": "tm.Actor",
+              "id": "actor-admin",
+              "attrs": {
+                "text": { "text": "Administrateur" }
+              },
+              "position": { "x": 50, "y": 380 },
+              "size": { "width": 160, "height": 60 },
+              "angle": 0,
+              "z": 2,
+              "data": {
+                "type": "tm.Actor",
+                "name": "Administrateur",
+                "description": "Accès journal connexions, métriques Prometheus, dashboard Grafana.",
+                "outOfScope": false,
+                "reasonOutOfScope": "",
+                "threats": []
+              }
+            },
+            {
+              "type": "tm.Actor",
+              "id": "actor-attacker",
+              "attrs": {
+                "text": { "text": "Attaquant externe" }
+              },
+              "position": { "x": 50, "y": 80 },
+              "size": { "width": 160, "height": 60 },
+              "angle": 0,
+              "z": 3,
+              "data": {
+                "type": "tm.Actor",
+                "name": "Attaquant externe",
+                "description": "Acteur malveillant : brute force, IDOR, injection, token replay.",
+                "outOfScope": false,
+                "reasonOutOfScope": "",
+                "threats": []
+              }
+            },
+            {
               "type": "tm.Process",
-              "name": "FastAPI Backend",
-              "description": "API principale InvoicePay. Gère l'auth, MFA, organisations, factures.",
-              "outOfScope": false,
-              "reasonOutOfScope": "",
-              "handlesCardPayment": false,
-              "handlesGoodsOrServices": false,
-              "isWebApplication": true,
-              "privilegeLevel": "application",
-              "threats": [
-                {
-                  "id": "T01",
-                  "title": "Injection SQL / NoSQL",
-                  "type": "Tampering",
-                  "status": "Mitigated",
-                  "severity": "High",
-                  "description": "Un attaquant injecte du SQL dans les champs email ou password.",
-                  "mitigation": "SQLAlchemy ORM avec requêtes paramétrées. Validation Pydantic sur tous les inputs.",
-                  "modelType": "STRIDE",
-                  "new": false,
-                  "number": 1,
-                  "score": ""
-                },
-                {
-                  "id": "T02",
-                  "title": "Brute force sur /auth/login",
-                  "type": "Denial of service",
-                  "status": "Mitigated",
-                  "severity": "High",
-                  "description": "Attaquant tente un grand nombre de mots de passe sur un compte cible. Risque R06.",
-                  "mitigation": "Détection brute force (>5 échecs/10min → alerte Prometheus SUSPICIOUS_LOGINS). Journal LoginEvent pour audit. Alerte Grafana BruteForceDetected.",
-                  "modelType": "STRIDE",
-                  "new": false,
-                  "number": 2,
-                  "score": ""
-                },
-                {
-                  "id": "T03",
-                  "title": "Contournement MFA (rejeu de token TOTP)",
-                  "type": "Spoofing",
-                  "status": "Mitigated",
-                  "severity": "High",
-                  "description": "Un attaquant intercepte un code TOTP valide et tente de le rejouer.",
-                  "mitigation": "Codes TOTP à 30s via pyotp. Token temporaire MFA (temp_mfa_token JWT, durée 5min) à usage unique. MFA obligatoire pour accéder aux ressources sensibles.",
-                  "modelType": "STRIDE",
-                  "new": false,
-                  "number": 3,
-                  "score": ""
-                },
-                {
-                  "id": "T04",
-                  "title": "IDOR sur les organisations",
-                  "type": "Elevation of privilege",
-                  "status": "Mitigated",
-                  "severity": "High",
-                  "description": "Un utilisateur accède aux données d'une organisation dont il n'est pas membre (Risque R04).",
-                  "mitigation": "Vérification appartenance (OrganisationMember) sur chaque endpoint /organisations/{org_id}. Tests IDOR automatisés (tests/test_organisations.py).",
-                  "modelType": "STRIDE",
-                  "new": false,
-                  "number": 4,
-                  "score": ""
-                },
-                {
-                  "id": "T05",
-                  "title": "JWT forgé ou expiré réutilisé",
-                  "type": "Spoofing",
-                  "status": "Mitigated",
-                  "severity": "High",
-                  "description": "Un attaquant forge ou réutilise un access_token ou refresh_token expiré.",
-                  "mitigation": "JWT signé HS256 avec SECRET_KEY (32+ chars). Expiration access_token 15min, refresh_token 7j. Révocation refresh_token à la déconnexion (table RefreshToken). Counter TOKEN_ISSUES Prometheus.",
-                  "modelType": "STRIDE",
-                  "new": false,
-                  "number": 5,
-                  "score": ""
-                },
-                {
-                  "id": "T06",
-                  "title": "Élévation de rôle (freelance → admin)",
-                  "type": "Elevation of privilege",
-                  "status": "Mitigated",
-                  "severity": "Critical",
-                  "description": "Un utilisateur avec rôle freelance accède à des endpoints admin.",
-                  "mitigation": "Dépendance require_role('admin') sur tous les endpoints admin. Rôle encodé dans le JWT et re-vérifié à chaque requête via la DB. Tests RBAC dans test_auth_api.py.",
-                  "modelType": "STRIDE",
-                  "new": false,
-                  "number": 6,
-                  "score": ""
-                },
-                {
-                  "id": "T07",
-                  "title": "Déni de service (DoS) sur l'API",
-                  "type": "Denial of service",
-                  "status": "Partial",
-                  "severity": "Medium",
-                  "description": "Flood de requêtes pour épuiser les ressources du serveur.",
-                  "mitigation": "Alerte Prometheus APILatencyHigh (p95 > 2s). Dashboard Grafana pour monitoring temps réel. Rate limiting non implémenté (future amélioration).",
-                  "modelType": "STRIDE",
-                  "new": false,
-                  "number": 7,
-                  "score": ""
-                },
-                {
-                  "id": "T08",
-                  "title": "Fuite de secrets dans les logs",
-                  "type": "Information disclosure",
-                  "status": "Mitigated",
-                  "severity": "Medium",
-                  "description": "Mot de passe ou secret TOTP loggué accidentellement.",
-                  "mitigation": "Champs password et totp_secret exclus des schémas Pydantic UserRead. Pas de logging des valeurs sensibles dans router.py. Secrets en variables d'environnement (.env).",
-                  "modelType": "STRIDE",
-                  "new": false,
-                  "number": 8,
-                  "score": ""
-                }
-              ]
+              "id": "proc-api",
+              "attrs": {
+                "text": { "text": "FastAPI Backend" }
+              },
+              "position": { "x": 350, "y": 230 },
+              "size": { "width": 160, "height": 60 },
+              "angle": 0,
+              "z": 4,
+              "data": {
+                "type": "tm.Process",
+                "name": "FastAPI Backend",
+                "description": "API principale InvoicePay. Gère auth, MFA, organisations, factures.",
+                "outOfScope": false,
+                "reasonOutOfScope": "",
+                "handlesCardPayment": false,
+                "handlesGoodsOrServices": false,
+                "isWebApplication": true,
+                "privilegeLevel": "application",
+                "threats": [
+                  {
+                    "id": "T01",
+                    "title": "Injection SQL / NoSQL",
+                    "type": "Tampering",
+                    "status": "Mitigated",
+                    "severity": "High",
+                    "description": "Attaquant injecte du SQL dans les champs email ou password.",
+                    "mitigation": "SQLAlchemy ORM avec requêtes paramétrées. Validation Pydantic sur tous les inputs.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 1,
+                    "score": ""
+                  },
+                  {
+                    "id": "T02",
+                    "title": "Brute force sur /auth/login",
+                    "type": "Denial of service",
+                    "status": "Mitigated",
+                    "severity": "High",
+                    "description": "Attaquant tente un grand nombre de mots de passe. Risque R06.",
+                    "mitigation": "Détection >5 échecs/10min → alerte Prometheus SUSPICIOUS_LOGINS. Journal LoginEvent. Alerte Grafana BruteForceDetected.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 2,
+                    "score": ""
+                  },
+                  {
+                    "id": "T03",
+                    "title": "Rejeu de token TOTP (MFA bypass)",
+                    "type": "Spoofing",
+                    "status": "Mitigated",
+                    "severity": "High",
+                    "description": "Attaquant intercepte un code TOTP valide et tente de le rejouer.",
+                    "mitigation": "Codes TOTP à 30s via pyotp. Token temporaire MFA (5min, usage unique).",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 3,
+                    "score": ""
+                  },
+                  {
+                    "id": "T04",
+                    "title": "IDOR sur les organisations",
+                    "type": "Elevation of privilege",
+                    "status": "Mitigated",
+                    "severity": "High",
+                    "description": "Utilisateur accède aux données d'une organisation dont il n'est pas membre (R04).",
+                    "mitigation": "Vérification appartenance OrganisationMember sur chaque endpoint /organisations/{org_id}. Tests IDOR automatisés.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 4,
+                    "score": ""
+                  },
+                  {
+                    "id": "T05",
+                    "title": "JWT forgé ou expiré réutilisé",
+                    "type": "Spoofing",
+                    "status": "Mitigated",
+                    "severity": "High",
+                    "description": "Attaquant forge ou réutilise un access_token ou refresh_token expiré.",
+                    "mitigation": "JWT signé HS256 (SECRET_KEY 32+ chars). Expiration 15min/7j. Révocation refresh_token à la déconnexion. Counter TOKEN_ISSUES Prometheus.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 5,
+                    "score": ""
+                  },
+                  {
+                    "id": "T06",
+                    "title": "Élévation de rôle freelance → admin",
+                    "type": "Elevation of privilege",
+                    "status": "Mitigated",
+                    "severity": "Critical",
+                    "description": "Utilisateur freelance accède à des endpoints admin.",
+                    "mitigation": "Dépendance require_role('admin') sur tous les endpoints admin. Rôle encodé dans JWT et re-vérifié en DB à chaque requête.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 6,
+                    "score": ""
+                  },
+                  {
+                    "id": "T07",
+                    "title": "Déni de service (DoS) sur l'API",
+                    "type": "Denial of service",
+                    "status": "Partial",
+                    "severity": "Medium",
+                    "description": "Flood de requêtes pour épuiser les ressources serveur.",
+                    "mitigation": "Alerte Prometheus APILatencyHigh (p95 > 2s). Dashboard Grafana. Rate limiting non implémenté (future).",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 7,
+                    "score": ""
+                  },
+                  {
+                    "id": "T08",
+                    "title": "Fuite de secrets dans les logs",
+                    "type": "Information disclosure",
+                    "status": "Mitigated",
+                    "severity": "Medium",
+                    "description": "Mot de passe ou secret TOTP loggué accidentellement.",
+                    "mitigation": "Champs password et totp_secret exclus des schémas Pydantic UserRead. Pas de logging des valeurs sensibles. Secrets en .env.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 8,
+                    "score": ""
+                  }
+                ]
+              }
             },
-            "position": { "x": 400, "y": 250 },
-            "size": { "width": 160, "height": 60 }
-          },
-          {
-            "type": "actor",
-            "id": "actor-user",
-            "data": {
-              "type": "tm.Actor",
-              "name": "Utilisateur (Freelance / Entreprise)",
-              "description": "Utilisateur final de l'application InvoicePay. Peut créer un compte, se connecter avec MFA, gérer son organisation.",
-              "outOfScope": false,
-              "threats": [
-                {
-                  "id": "T09",
-                  "title": "Usurpation d'identité (compte compromis)",
-                  "type": "Spoofing",
-                  "status": "Mitigated",
-                  "severity": "High",
-                  "description": "Un attaquant prend le contrôle d'un compte utilisateur via credential stuffing.",
-                  "mitigation": "MFA TOTP obligatoire optionnel. Vérification email obligatoire à l'inscription. Journal de connexion visible par l'admin. Alerte brute force.",
-                  "modelType": "STRIDE",
-                  "new": false,
-                  "number": 9,
-                  "score": ""
-                }
-              ]
-            },
-            "position": { "x": 80, "y": 250 },
-            "size": { "width": 120, "height": 60 }
-          },
-          {
-            "type": "actor",
-            "id": "actor-admin",
-            "data": {
-              "type": "tm.Actor",
-              "name": "Administrateur",
-              "description": "Accès au journal de connexions, aux métriques Prometheus et au dashboard Grafana.",
-              "outOfScope": false,
-              "threats": []
-            },
-            "position": { "x": 80, "y": 400 },
-            "size": { "width": 120, "height": 60 }
-          },
-          {
-            "type": "actor",
-            "id": "actor-attacker",
-            "data": {
-              "type": "tm.Actor",
-              "name": "Attaquant externe",
-              "description": "Acteur malveillant tentant brute force, IDOR, injection, ou token replay.",
-              "outOfScope": false,
-              "threats": []
-            },
-            "position": { "x": 80, "y": 120 },
-            "size": { "width": 120, "height": 60 }
-          },
-          {
-            "type": "store",
-            "id": "store-db",
-            "data": {
+            {
               "type": "tm.Store",
-              "name": "Base de données SQLite",
-              "description": "Stocke utilisateurs, organisations, membres, refresh tokens, login events.",
-              "outOfScope": false,
-              "isALog": false,
-              "isEncrypted": false,
-              "isSigned": false,
-              "storesCredentials": true,
-              "storesInventory": false,
-              "threats": [
-                {
-                  "id": "T10",
-                  "title": "Accès direct au fichier dev.db",
-                  "type": "Information disclosure",
-                  "status": "Open",
-                  "severity": "Medium",
-                  "description": "En production, le fichier SQLite accessible sur le filesystem expose toutes les données.",
-                  "mitigation": "Migrer vers PostgreSQL en production avec authentification. dev.db dans .gitignore. Chiffrement at-rest via LUKS ou équivalent en prod.",
-                  "modelType": "STRIDE",
-                  "new": false,
-                  "number": 10,
-                  "score": ""
-                },
-                {
-                  "id": "T11",
-                  "title": "Mots de passe en clair si bcrypt contourné",
-                  "type": "Information disclosure",
-                  "status": "Mitigated",
-                  "severity": "Critical",
-                  "description": "Si la base est compromise, les mots de passe doivent rester illisibles.",
-                  "mitigation": "Hachage bcrypt (passlib) avec cost factor 12. Les mots de passe ne sont jamais stockés en clair.",
-                  "modelType": "STRIDE",
-                  "new": false,
-                  "number": 11,
-                  "score": ""
-                }
-              ]
+              "id": "store-db",
+              "attrs": {
+                "text": { "text": "Base de données\nSQLite" }
+              },
+              "position": { "x": 620, "y": 230 },
+              "size": { "width": 160, "height": 60 },
+              "angle": 0,
+              "z": 5,
+              "data": {
+                "type": "tm.Store",
+                "name": "Base de données SQLite",
+                "description": "Stocke utilisateurs, organisations, membres, refresh tokens, login events.",
+                "outOfScope": false,
+                "reasonOutOfScope": "",
+                "isALog": false,
+                "isEncrypted": false,
+                "isSigned": false,
+                "storesCredentials": true,
+                "storesInventory": false,
+                "threats": [
+                  {
+                    "id": "T10",
+                    "title": "Accès direct au fichier dev.db",
+                    "type": "Information disclosure",
+                    "status": "Open",
+                    "severity": "Medium",
+                    "description": "En production, le fichier SQLite accessible sur le filesystem expose toutes les données.",
+                    "mitigation": "Migrer vers PostgreSQL en production. dev.db dans .gitignore. Chiffrement at-rest en prod.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 10,
+                    "score": ""
+                  },
+                  {
+                    "id": "T11",
+                    "title": "Mots de passe en clair si bcrypt contourné",
+                    "type": "Information disclosure",
+                    "status": "Mitigated",
+                    "severity": "Critical",
+                    "description": "Si la base est compromise, les mots de passe doivent rester illisibles.",
+                    "mitigation": "Hachage argon2id (passlib). Mots de passe jamais stockés en clair.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 11,
+                    "score": ""
+                  }
+                ]
+              }
             },
-            "position": { "x": 650, "y": 250 },
-            "size": { "width": 120, "height": 60 }
-          },
-          {
-            "type": "store",
-            "id": "store-smtp",
-            "data": {
+            {
               "type": "tm.Store",
-              "name": "Serveur SMTP (Gmail)",
-              "description": "Envoi des emails de vérification. Connexion TLS STARTTLS port 587.",
-              "outOfScope": false,
-              "isALog": false,
-              "isEncrypted": true,
-              "isSigned": false,
-              "storesCredentials": false,
-              "storesInventory": false,
-              "threats": [
-                {
-                  "id": "T12",
-                  "title": "Interception du lien de vérification email",
-                  "type": "Information disclosure",
-                  "status": "Mitigated",
-                  "severity": "Medium",
-                  "description": "Un attaquant intercepte l'email contenant le token de vérification.",
-                  "mitigation": "Connexion SMTP via STARTTLS (chiffrement TLS). Token JWT expiration 60 minutes. Un seul usage (marqué is_email_verified après validation).",
-                  "modelType": "STRIDE",
-                  "new": false,
-                  "number": 12,
-                  "score": ""
-                }
-              ]
+              "id": "store-smtp",
+              "attrs": {
+                "text": { "text": "Serveur SMTP\n(Gmail)" }
+              },
+              "position": { "x": 350, "y": 420 },
+              "size": { "width": 160, "height": 60 },
+              "angle": 0,
+              "z": 6,
+              "data": {
+                "type": "tm.Store",
+                "name": "Serveur SMTP (Gmail)",
+                "description": "Envoi des emails de vérification. Connexion TLS STARTTLS port 587.",
+                "outOfScope": false,
+                "reasonOutOfScope": "",
+                "isALog": false,
+                "isEncrypted": true,
+                "isSigned": false,
+                "storesCredentials": false,
+                "storesInventory": false,
+                "threats": [
+                  {
+                    "id": "T12",
+                    "title": "Interception du lien de vérification email",
+                    "type": "Information disclosure",
+                    "status": "Mitigated",
+                    "severity": "Medium",
+                    "description": "Attaquant intercepte l'email contenant le token de vérification.",
+                    "mitigation": "SMTP via STARTTLS (TLS). Token JWT expiration 60min. Usage unique (is_email_verified après validation).",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 12,
+                    "score": ""
+                  }
+                ]
+              }
             },
-            "position": { "x": 400, "y": 450 },
-            "size": { "width": 120, "height": 60 }
-          },
-          {
-            "type": "store",
-            "id": "store-prometheus",
-            "data": {
+            {
               "type": "tm.Store",
-              "name": "Prometheus + Grafana",
-              "description": "Collecte métriques sécurité : LOGIN_COUNTER, LOGIN_FAILURE_COUNTER, MFA_EVENTS, SUSPICIOUS_LOGINS, TOKEN_ISSUES.",
-              "outOfScope": false,
-              "isALog": true,
-              "isEncrypted": false,
-              "isSigned": false,
-              "storesCredentials": false,
-              "storesInventory": false,
-              "threats": [
-                {
-                  "id": "T13",
-                  "title": "Exposition du endpoint /metrics sans auth",
-                  "type": "Information disclosure",
-                  "status": "Open",
-                  "severity": "Low",
-                  "description": "Le endpoint Prometheus /metrics expose les compteurs internes sans authentification.",
-                  "mitigation": "En dev : acceptable. En prod : restreindre /metrics au réseau interne (nginx allow/deny) ou ajouter Bearer token. Alerte à traiter avant déploiement prod.",
-                  "modelType": "STRIDE",
-                  "new": false,
-                  "number": 13,
-                  "score": ""
-                }
-              ]
+              "id": "store-prometheus",
+              "attrs": {
+                "text": { "text": "Prometheus\n+ Grafana" }
+              },
+              "position": { "x": 620, "y": 420 },
+              "size": { "width": 160, "height": 60 },
+              "angle": 0,
+              "z": 7,
+              "data": {
+                "type": "tm.Store",
+                "name": "Prometheus + Grafana",
+                "description": "Métriques sécurité : LOGIN_COUNTER, LOGIN_FAILURE_COUNTER, MFA_EVENTS, SUSPICIOUS_LOGINS, TOKEN_ISSUES.",
+                "outOfScope": false,
+                "reasonOutOfScope": "",
+                "isALog": true,
+                "isEncrypted": false,
+                "isSigned": false,
+                "storesCredentials": false,
+                "storesInventory": false,
+                "threats": [
+                  {
+                    "id": "T13",
+                    "title": "Endpoint /metrics sans authentification",
+                    "type": "Information disclosure",
+                    "status": "Open",
+                    "severity": "Low",
+                    "description": "Le endpoint Prometheus /metrics expose les compteurs internes sans auth.",
+                    "mitigation": "En dev : acceptable. En prod : restreindre /metrics au réseau interne (nginx) ou Bearer token.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 13,
+                    "score": ""
+                  }
+                ]
+              }
             },
-            "position": { "x": 650, "y": 420 },
-            "size": { "width": 130, "height": 60 }
-          },
-          {
-            "type": "flow",
-            "id": "flow-1",
-            "data": {
+            {
               "type": "tm.Flow",
-              "name": "HTTPS / REST",
-              "description": "Requêtes API entre l'utilisateur et le backend FastAPI.",
-              "outOfScope": false,
-              "isEncrypted": false,
-              "isPublicNetwork": true,
-              "protocol": "HTTP/HTTPS",
-              "threats": [
-                {
-                  "id": "T14",
-                  "title": "Man-in-the-Middle (HTTP en dev)",
-                  "type": "Information disclosure",
-                  "status": "Open",
-                  "severity": "High",
-                  "description": "En développement, l'API tourne sur HTTP. En production, les tokens JWT circuleraient en clair.",
-                  "mitigation": "Déployer derrière un reverse proxy (nginx) avec TLS/HTTPS en production. HSTS activé. En dev : risque acceptable (localhost uniquement).",
-                  "modelType": "STRIDE",
-                  "new": false,
-                  "number": 14,
-                  "score": ""
-                }
-              ]
+              "id": "flow-user-api",
+              "attrs": {
+                "text": { "text": "HTTPS / REST" }
+              },
+              "position": { "x": 215, "y": 260 },
+              "size": { "width": 10, "height": 10 },
+              "angle": 0,
+              "z": 8,
+              "source": { "id": "actor-user" },
+              "target": { "id": "proc-api" },
+              "vertices": [],
+              "data": {
+                "type": "tm.Flow",
+                "name": "HTTPS / REST",
+                "description": "Requêtes API entre l'utilisateur et le backend FastAPI.",
+                "outOfScope": false,
+                "reasonOutOfScope": "",
+                "isEncrypted": false,
+                "isPublicNetwork": true,
+                "protocol": "HTTP/HTTPS",
+                "threats": [
+                  {
+                    "id": "T14",
+                    "title": "Man-in-the-Middle (HTTP en dev)",
+                    "type": "Information disclosure",
+                    "status": "Open",
+                    "severity": "High",
+                    "description": "En dev, l'API tourne sur HTTP. Les tokens JWT circuleraient en clair en prod sans TLS.",
+                    "mitigation": "Reverse proxy nginx avec TLS/HTTPS en production. HSTS activé. En dev : localhost uniquement.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 14,
+                    "score": ""
+                  }
+                ]
+              }
             },
-            "source": "actor-user",
-            "target": "proc-api",
-            "vertices": []
-          },
-          {
-            "type": "flow",
-            "id": "flow-2",
-            "data": {
+            {
               "type": "tm.Flow",
-              "name": "SQL ORM",
-              "description": "Accès base de données via SQLAlchemy.",
-              "outOfScope": false,
-              "isEncrypted": false,
-              "isPublicNetwork": false,
-              "protocol": "SQLite",
-              "threats": []
+              "id": "flow-attacker-api",
+              "attrs": {
+                "text": { "text": "Attaque réseau" }
+              },
+              "position": { "x": 215, "y": 110 },
+              "size": { "width": 10, "height": 10 },
+              "angle": 0,
+              "z": 9,
+              "source": { "id": "actor-attacker" },
+              "target": { "id": "proc-api" },
+              "vertices": [],
+              "data": {
+                "type": "tm.Flow",
+                "name": "Attaque réseau",
+                "description": "Brute force, injection, IDOR, token replay depuis l'extérieur.",
+                "outOfScope": false,
+                "reasonOutOfScope": "",
+                "isEncrypted": false,
+                "isPublicNetwork": true,
+                "protocol": "HTTP",
+                "threats": []
+              }
             },
-            "source": "proc-api",
-            "target": "store-db",
-            "vertices": []
-          },
-          {
-            "type": "flow",
-            "id": "flow-3",
-            "data": {
+            {
               "type": "tm.Flow",
-              "name": "STARTTLS SMTP",
-              "description": "Envoi email de vérification via Gmail SMTP.",
-              "outOfScope": false,
-              "isEncrypted": true,
-              "isPublicNetwork": true,
-              "protocol": "SMTP/TLS",
-              "threats": []
+              "id": "flow-api-db",
+              "attrs": {
+                "text": { "text": "SQL ORM" }
+              },
+              "position": { "x": 515, "y": 260 },
+              "size": { "width": 10, "height": 10 },
+              "angle": 0,
+              "z": 10,
+              "source": { "id": "proc-api" },
+              "target": { "id": "store-db" },
+              "vertices": [],
+              "data": {
+                "type": "tm.Flow",
+                "name": "SQL ORM",
+                "description": "Accès base de données via SQLAlchemy (requêtes paramétrées).",
+                "outOfScope": false,
+                "reasonOutOfScope": "",
+                "isEncrypted": false,
+                "isPublicNetwork": false,
+                "protocol": "SQLite",
+                "threats": []
+              }
             },
-            "source": "proc-api",
-            "target": "store-smtp",
-            "vertices": []
-          },
-          {
-            "type": "flow",
-            "id": "flow-4",
-            "data": {
+            {
               "type": "tm.Flow",
-              "name": "Métriques Prometheus",
-              "description": "Scraping des métriques /metrics par Prometheus.",
-              "outOfScope": false,
-              "isEncrypted": false,
-              "isPublicNetwork": false,
-              "protocol": "HTTP",
-              "threats": []
+              "id": "flow-api-smtp",
+              "attrs": {
+                "text": { "text": "STARTTLS SMTP" }
+              },
+              "position": { "x": 430, "y": 340 },
+              "size": { "width": 10, "height": 10 },
+              "angle": 0,
+              "z": 11,
+              "source": { "id": "proc-api" },
+              "target": { "id": "store-smtp" },
+              "vertices": [],
+              "data": {
+                "type": "tm.Flow",
+                "name": "STARTTLS SMTP",
+                "description": "Envoi email de vérification via Gmail SMTP port 587.",
+                "outOfScope": false,
+                "reasonOutOfScope": "",
+                "isEncrypted": true,
+                "isPublicNetwork": true,
+                "protocol": "SMTP/TLS",
+                "threats": []
+              }
             },
-            "source": "proc-api",
-            "target": "store-prometheus",
-            "vertices": []
-          },
-          {
-            "type": "flow",
-            "id": "flow-5",
-            "data": {
+            {
               "type": "tm.Flow",
-              "name": "Attaque réseau",
-              "description": "Tentatives brute force, injection, IDOR depuis l'extérieur.",
-              "outOfScope": false,
-              "isEncrypted": false,
-              "isPublicNetwork": true,
-              "protocol": "HTTP",
-              "threats": []
+              "id": "flow-api-prometheus",
+              "attrs": {
+                "text": { "text": "Métriques" }
+              },
+              "position": { "x": 590, "y": 340 },
+              "size": { "width": 10, "height": 10 },
+              "angle": 0,
+              "z": 12,
+              "source": { "id": "proc-api" },
+              "target": { "id": "store-prometheus" },
+              "vertices": [],
+              "data": {
+                "type": "tm.Flow",
+                "name": "Métriques Prometheus",
+                "description": "Scraping /metrics par Prometheus.",
+                "outOfScope": false,
+                "reasonOutOfScope": "",
+                "isEncrypted": false,
+                "isPublicNetwork": false,
+                "protocol": "HTTP",
+                "threats": []
+              }
             },
-            "source": "actor-attacker",
-            "target": "proc-api",
-            "vertices": []
-          },
-          {
-            "type": "flow",
-            "id": "flow-6",
-            "data": {
+            {
               "type": "tm.Flow",
-              "name": "Consultation journal / dashboard",
-              "description": "Admin consulte les login events et le dashboard Grafana.",
-              "outOfScope": false,
-              "isEncrypted": false,
-              "isPublicNetwork": false,
-              "protocol": "HTTP",
-              "threats": []
-            },
-            "source": "actor-admin",
-            "target": "proc-api",
-            "vertices": []
-          }
-        ]
+              "id": "flow-admin-api",
+              "attrs": {
+                "text": { "text": "Journal / Dashboard" }
+              },
+              "position": { "x": 215, "y": 410 },
+              "size": { "width": 10, "height": 10 },
+              "angle": 0,
+              "z": 13,
+              "source": { "id": "actor-admin" },
+              "target": { "id": "proc-api" },
+              "vertices": [],
+              "data": {
+                "type": "tm.Flow",
+                "name": "Consultation journal / dashboard",
+                "description": "Admin consulte les login events et le dashboard Grafana.",
+                "outOfScope": false,
+                "reasonOutOfScope": "",
+                "isEncrypted": false,
+                "isPublicNetwork": false,
+                "protocol": "HTTP",
+                "threats": []
+              }
+            }
+          ]
+        },
+        "threats": []
       }
     ]
   }
