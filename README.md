@@ -151,6 +151,26 @@ Journal d'audit
 
 ---
 
+## Lancer les tests
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m pytest -v
+```
+
+Les tests utilisent une base SQLite temporaire et une clé de test : ils ne lisent jamais le `.env`. Ils tournent aussi à chaque push via GitHub Actions (`.github/workflows/tests.yml`).
+
+Ce qui est vérifié aujourd'hui (module d'authentification) :
+
+- **Mots de passe** : empreinte Argon2 salée, jamais renvoyée par l'API, 12 caractères minimum.
+- **JWT** : jeton expiré, mauvaise signature, `alg=none` et mauvais type de jeton refusés.
+- **Inscription / connexion** : email en double refusé (même en majuscules), rôle `admin` impossible à choisir, même message d'erreur pour un email inconnu ou un mauvais mot de passe.
+- **Autorisations** : `/auth/me` sans jeton → 401, route admin pour un freelance → 403.
+- **Refresh tokens** : rotation à chaque usage ; le rejeu d'un ancien jeton révoque toute la famille ; la déconnexion révoque le jeton.
+
+---
+
 ## Pipeline DevSecOps augmentée par IA
 
 InvoicePay est conçu et déployé via une pipeline DevSecOps complète, où la sécurité est intégrée à chaque étape du cycle de développement — et non ajoutée après coup.
