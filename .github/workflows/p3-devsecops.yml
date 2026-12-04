@@ -91,7 +91,7 @@ jobs:
           exit 1
 
   # ------------------------------------------------------------------
-  # 4. OWASP ZAP — DAST scan (CLI, no GitHub issue/artifact integration)
+  # 4. OWASP ZAP — DAST : scan de l'API via sa description OpenAPI
   # ------------------------------------------------------------------
   zap:
     name: OWASP ZAP DAST
@@ -118,14 +118,41 @@ jobs:
           docker logs api
           exit 1
 
-      - name: Run OWASP ZAP baseline scan
-        continue-on-error: true
+      # Scan de TOUTE l'API décrite par /openapi.json (et plus seulement /health).
+      # - image officielle actuelle (owasp/zap2docker-stable n'est plus publiée) ;
+      # - zap-rules.tsv : règles ignorées / promues (format : id<TAB>IGNORE|WARN|FAIL) ;
+      # - codes retour de zap-api-scan.py : 0 = OK, 1 = alerte FAIL, 2 = WARN, 3 = erreur.
+      #   Pour l'instant (mode rapport), seules les erreurs du scan lui-même (3)
+      #   font échouer le job ; il deviendra bloquant sur FAIL au sprint 3.
+      - name: Run OWASP ZAP API scan (OpenAPI)
         run: |
+          mkdir -p zap-out
+          cp .github/zap-rules.tsv zap-out/zap-rules.tsv
+          chmod -R 777 zap-out   # l'image tourne avec l'utilisateur « zap »
+          set +e
           docker run --rm --network host \
-            -v "$GITHUB_WORKSPACE:/zap/wrk/:rw" \
-            owasp/zap2docker-stable \
-            zap-baseline.py -t http://localhost:8000/health \
-            -r zap_report.html -J zap_report.json || true
+            -v "$GITHUB_WORKSPACE/zap-out:/zap/wrk/:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-api-scan.py \
+              -t http://localhost:8000/openapi.json \
+              -f openapi \
+              -c zap-rules.tsv \
+              -r zap_report.html \
+              -J zap_report.json \
+              -w zap_report.md
+          code=$?
+          set -e
+          echo "Code retour ZAP : $code"
+          if [ -f zap-out/zap_report.md ]; then
+            cat zap-out/zap_report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$code" -ge 3 ]; then
+            echo "::error::Le scan ZAP n'a pas pu s'exécuter (code $code)"
+            exit 1
+          fi
+          if [ "$code" -ne 0 ]; then
+            echo "::warning::ZAP a trouvé des alertes (code $code) : voir le rapport"
+          fi
 
       - name: Upload ZAP report
         if: always()
@@ -133,8 +160,10 @@ jobs:
         with:
           name: zap-report-${{ github.run_id }}
           path: |
-            zap_report.html
-            zap_report.json
+            zap-out/zap_report.html
+            zap-out/zap_report.json
+            zap-out/zap_report.md
+          if-no-files-found: warn
 
   # ------------------------------------------------------------------
   # 5. CD — Déploiement staging (après ZAP)

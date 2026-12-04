@@ -488,3 +488,13 @@ def test_verify_and_pdf_endpoints(db, confirmed_mission):
     pdf = api.get(f"/v1/invoices/{invoice.id}/pdf", headers=owner)
     assert pdf.status_code == 200
     assert pdf.headers["X-Invoice-SHA256"] == sha256_bytes(pdf.content) == invoice.content_hash
+
+
+# ---------------------------------------------------------------------------
+# Test 8 : en-têtes de sécurité (alertes ZAP 10021 et 90004)
+# ---------------------------------------------------------------------------
+
+def test_security_headers_present():
+    res = TestClient(app).get("/health")
+    assert res.headers["X-Content-Type-Options"] == "nosniff"
+    assert res.headers["Cross-Origin-Resource-Policy"] == "same-origin"

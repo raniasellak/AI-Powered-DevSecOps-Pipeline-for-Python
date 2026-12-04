@@ -9,6 +9,17 @@ from .invoices.router import router as invoices_router
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="InvoicePay API")
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    """En-têtes de sécurité ajoutés à toutes les réponses (alertes ZAP 10021 et 90004)."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
+    return response
+
+
 app.include_router(auth_router)
 app.include_router(invoices_router)
 
