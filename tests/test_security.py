@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
@@ -43,7 +43,7 @@ def test_access_token_aller_retour():
 
 
 def test_jeton_expire_refuse():
-    past = datetime.now(timezone.utc) - timedelta(minutes=5)
+    past = datetime.now(UTC) - timedelta(minutes=5)
     token = jwt.encode(
         {"sub": str(uuid.uuid4()), "type": "access", "iat": past, "exp": past},
         settings.jwt_secret_key,
@@ -54,7 +54,7 @@ def test_jeton_expire_refuse():
 
 
 def test_jeton_signe_avec_une_autre_cle_refuse():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     token = jwt.encode(
         {
             "sub": str(uuid.uuid4()),
@@ -79,7 +79,7 @@ def test_jeton_alg_none_refuse():
 
 
 def test_jeton_d_un_autre_type_refuse():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     token = jwt.encode(
         {
             "sub": str(uuid.uuid4()),

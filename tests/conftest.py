@@ -11,10 +11,10 @@ os.chdir(_tmp_dir)  # aucun .env local n'est lu pendant les tests
 os.environ["JWT_SECRET_KEY"] = "cle-de-test-uniquement-pas-un-vrai-secret"
 os.environ["DATABASE_URL"] = f"sqlite:///{_db_file}"
 
-from fastapi.testclient import TestClient  # noqa: E402
+from fastapi.testclient import TestClient
 
-from backend.app.database import Base, engine  # noqa: E402
-from backend.app.main import app  # noqa: E402
+from backend.app.database import Base, engine
+from backend.app.main import app
 
 PASSWORD = "MotDePasseSolide123!"
 
