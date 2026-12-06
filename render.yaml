@@ -1,0 +1,38 @@
+# Blueprint Render — environnement de STAGING d'InvoicePay (P3 : déploiement)
+# Guide : docs/deploiement.md
+#
+# Principes de sécurité :
+# - autoDeploy désactivé : Render ne déploie PAS à chaque push ; c'est la
+#   pipeline GitHub Actions qui déclenche le déploiement, et seulement après
+#   les tests, Bandit, Checkov et ZAP (job deploy-staging).
+# - JWT_SECRET_KEY générée par Render, jamais écrite dans le dépôt.
+# - Base PostgreSQL sans accès public (ipAllowList vide) : seule l'API,
+#   sur le réseau privé de Render, peut s'y connecter.
+
+services:
+  - type: web
+    name: invoicepay-api-staging
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: PORT
+        value: "8000"            # port exposé par le Dockerfile (uvicorn)
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: invoicepay-db-staging
+          property: connectionString
+
+databases:
+  - name: invoicepay-db-staging
+    plan: free
+    region: frankfurt
+    databaseName: invoicepay
+    user: invoicepay
+    ipAllowList: []              # aucune connexion depuis Internet

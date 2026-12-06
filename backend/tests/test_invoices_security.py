@@ -498,3 +498,9 @@ def test_security_headers_present():
     res = TestClient(app).get("/health")
     assert res.headers["X-Content-Type-Options"] == "nosniff"
     assert res.headers["Cross-Origin-Resource-Policy"] == "same-origin"
+
+
+def test_health_reports_deployed_version(monkeypatch):
+    """La CI compare cette version au commit testé avant de valider le staging."""
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "0123456789abcdef")
+    assert TestClient(app).get("/health").json() == {"status": "ok", "version": "0123456"}

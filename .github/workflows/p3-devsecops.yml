@@ -166,20 +166,61 @@ jobs:
           if-no-files-found: warn
 
   # ------------------------------------------------------------------
-  # 5. CD — Déploiement staging (après ZAP)
+  # 5. CD — Déploiement staging sur Render (après tests, Checkov et ZAP)
   # ------------------------------------------------------------------
+  # Configuration : voir docs/deploiement.md
+  #   - secret   RENDER_DEPLOY_HOOK_URL : URL « Deploy Hook » du service Render
+  #   - variable STAGING_URL           : ex. https://invoicepay-api-staging.onrender.com
+  # Sans ces réglages, le job l'indique et se termine sans déployer.
   deploy-staging:
     name: Deploy to Staging
     runs-on: ubuntu-latest
     needs: zap
-    if: github.ref == 'refs/heads/p3-invoices-history' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/p3-devsecops-pipeline')
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    concurrency:
+      group: deploy-staging        # jamais deux déploiements en même temps
+      cancel-in-progress: false
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Deploy (simulation staging)
+      - name: Trigger Render deploy
+        id: trigger
+        env:
+          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
-          echo "✅ Déploiement sur staging simulé"
-          echo "Image : invoicepay-api:${{ github.sha }}"
-          echo "Toutes les étapes de sécurité passées : SAST, Checkov, ZAP"
-          # En prod : remplacer par ssh deploy, kubectl apply, ou fly deploy
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::notice::RENDER_DEPLOY_HOOK_URL absent : déploiement ignoré (voir docs/deploiement.md)"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # l'URL du hook est un secret : elle n'est jamais affichée
+          curl --fail --silent --show-error --max-time 30 -X POST "$DEPLOY_HOOK" > /dev/null
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+          echo "Déploiement demandé à Render pour ${GITHUB_SHA::7}"
+
+      # On attend que /health réponde avec la version du commit testé :
+      # le staging ne passe au vert que s'il sert bien le code qui a réussi
+      # toutes les étapes de sécurité.
+      - name: Wait for staging to serve this commit
+        if: steps.trigger.outputs.configured == 'true'
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+        run: |
+          if [ -z "$STAGING_URL" ]; then
+            echo "::error::Variable STAGING_URL manquante"
+            exit 1
+          fi
+          for attempt in $(seq 1 60); do
+            version=$(curl --silent --max-time 10 "$STAGING_URL/health" | sed -n 's/.*"version":"\([0-9a-f]*\)".*/\1/p')
+            if [ "$version" = "${GITHUB_SHA::7}" ]; then
+              echo "✅ Staging à jour ($version) : $STAGING_URL"
+              echo "Staging déployé : $STAGING_URL (commit $version)" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Tentative $attempt/60 : version en ligne = ${version:-indisponible}"
+            sleep 15
+          done
+          echo "::error::Le staging ne sert pas ${GITHUB_SHA::7} après 15 minutes"
+          exit 1

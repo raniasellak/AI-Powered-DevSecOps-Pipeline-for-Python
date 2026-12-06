@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 
 from .auth import models as auth_models  # noqa: F401
@@ -26,4 +28,6 @@ app.include_router(invoices_router)
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    # RENDER_GIT_COMMIT est fourni par Render : la CI s'en sert pour vérifier
+    # que le staging sert bien le commit qui a passé tous les contrôles.
+    return {"status": "ok", "version": os.getenv("RENDER_GIT_COMMIT", "dev")[:7]}
