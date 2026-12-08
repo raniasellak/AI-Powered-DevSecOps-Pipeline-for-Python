@@ -53,4 +53,48 @@ curl https://invoicepay-api-staging.onrender.com/health
 - Le service s'endort après 15 minutes sans trafic : la première requête peut
   prendre environ une minute (la CI attend jusqu'à 15 minutes).
 - La base gratuite expire au bout de 30 jours : la recréer depuis le Blueprint
-  si besoin. Les sauvegardes et le test de restauration sont prévus à part.
+  si besoin, puis restaurer la dernière sauvegarde (voir ci-dessous).
+
+## Sauvegardes et restauration
+
+Scripts dans `backend/scripts/` :
+
+| Script | Rôle |
+|---|---|
+| `backup_db.sh` | `pg_dump` au format custom, fichier daté en UTC, empreinte SHA-256 à côté, garde les 7 dernières sauvegardes (`BACKUP_KEEP`) |
+| `restore_db.sh` | refuse une sauvegarde dont l'empreinte ne correspond pas, puis `pg_restore` (arrêt à la première erreur) |
+| `verify_restore.py` | compare la base restaurée à la source : nombre de lignes et contenu de chaque table, chaîne du journal d'audit, intégrité de chaque facture |
+| `seed_demo.py` | données de démonstration utilisées par le test automatique |
+
+### Sauvegarder
+
+```bash
+DATABASE_URL=postgresql://... BACKUP_DIR=./backups sh backend/scripts/backup_db.sh
+```
+
+La base de staging n'est pas joignable depuis Internet : la sauvegarde se lance
+depuis Render (onglet **Shell** du service, ou un *Cron Job* Render qui
+exécute ce script), puis le fichier est copié vers un stockage séparé.
+Les sauvegardes contiennent des données personnelles : dossier en `chmod 700`,
+jamais dans le dépôt Git.
+
+### Restaurer
+
+```bash
+TARGET_DATABASE_URL=postgresql://... sh backend/scripts/restore_db.sh backups/invoicepay_<date>.dump
+cd backend && python -m scripts.verify_restore <URL source> <URL restaurée>
+```
+
+### Test de restauration automatique
+
+Le workflow `.github/workflows/p3-backup-restore.yml` fait un vrai cycle
+complet à chaque modification du backend et chaque lundi : base remplie →
+sauvegarde → restauration dans une autre base → vérification. Le rapport
+apparaît dans le résumé du run.
+
+Essai local (PostgreSQL 16 dans Docker) :
+
+- restauration complète : 6 tables identiques, chaîne d'audit valide,
+  3 factures intègres ;
+- sauvegarde modifiée d'un seul octet : restauration refusée (empreinte) ;
+- montant d'une facture modifié après restauration : détecté (`KO`).

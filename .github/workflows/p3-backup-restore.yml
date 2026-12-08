@@ -1,0 +1,98 @@
+name: P3 – Test sauvegarde et restauration
+
+# Une sauvegarde n'a de valeur que si on sait la restaurer : ce workflow
+# remplit une base PostgreSQL, la sauvegarde avec backend/scripts/backup_db.sh,
+# la restaure dans une autre base avec restore_db.sh, puis vérifie avec
+# scripts.verify_restore que les données, la chaîne d'audit et les factures
+# sont identiques et intègres. Voir docs/deploiement.md.
+
+on:
+  push:
+    branches: ["main", "feature/p3-devsecops-pipeline"]
+    paths:
+      - "backend/**"
+      - ".github/workflows/p3-backup-restore.yml"
+  schedule:
+    - cron: "0 6 * * 1"   # chaque lundi à 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PG_IMAGE: postgres:16-alpine   # même version majeure que docker-compose
+  SOURCE_URL: postgresql://invoicepay:invoicepay@localhost:5432/invoicepay
+  RESTORE_URL: postgresql://invoicepay:invoicepay@localhost:5432/invoicepay_restore
+
+jobs:
+  backup-restore:
+    name: Backup & restore test
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: invoicepay
+          POSTGRES_PASSWORD: invoicepay
+          POSTGRES_DB: invoicepay
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U invoicepay"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Create restore database
+        run: |
+          docker run --rm --network host -e PGPASSWORD=invoicepay "$PG_IMAGE" \
+            createdb -h localhost -U invoicepay invoicepay_restore
+
+      - name: Seed source database
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ env.SOURCE_URL }}
+        run: python -m scripts.seed_demo
+
+      # Les outils pg_dump / pg_restore viennent de l'image postgres:16 :
+      # même version que le serveur, quelle que soit celle du runner.
+      - name: Backup
+        run: |
+          mkdir -p "$RUNNER_TEMP/backups"
+          docker run --rm --network host \
+            -v "$GITHUB_WORKSPACE/backend/scripts:/scripts:ro" \
+            -v "$RUNNER_TEMP/backups:/backups" \
+            -e DATABASE_URL="$SOURCE_URL" -e BACKUP_DIR=/backups \
+            "$PG_IMAGE" sh /scripts/backup_db.sh
+
+      - name: Restore into a separate database
+        run: |
+          docker run --rm --network host \
+            -v "$GITHUB_WORKSPACE/backend/scripts:/scripts:ro" \
+            -v "$RUNNER_TEMP/backups:/backups" \
+            -e TARGET_DATABASE_URL="$RESTORE_URL" \
+            "$PG_IMAGE" sh -c 'sh /scripts/restore_db.sh "$(ls -1t /backups/*.dump | head -1)"'
+
+      - name: Verify restored data
+        working-directory: backend
+        shell: bash   # active pipefail : un échec de verify_restore fait échouer l'étape malgré tee
+        run: |
+          python -m scripts.verify_restore "$SOURCE_URL" "$RESTORE_URL" | tee restore_report.txt
+          {
+            echo '### Test de restauration'
+            echo '```'
+            cat restore_report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
