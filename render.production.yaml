@@ -1,0 +1,40 @@
+# Blueprint Render — PRODUCTION d'InvoicePay (P3 : déploiement)
+# Guide : docs/deploiement.md (section « Production »)
+#
+# Fichier séparé de render.yaml : dans Render, créer un second Blueprint
+# en indiquant ce chemin (« Blueprint Path : render.production.yaml »),
+# relié à la branche main uniquement.
+#
+# Différences avec le staging :
+# - offres payantes : le service ne s'endort pas et la base a des
+#   sauvegardes quotidiennes gérées par Render (l'offre gratuite n'en a pas,
+#   et Render n'autorise qu'une base gratuite par compte) ;
+# - secrets et base distincts du staging : aucune donnée partagée.
+
+services:
+  - type: web
+    name: invoicepay-api-prod
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /health
+    autoDeploy: false            # seul le job deploy-production déploie
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: invoicepay-db-prod
+          property: connectionString
+
+databases:
+  - name: invoicepay-db-prod
+    plan: basic-256mb
+    region: frankfurt
+    databaseName: invoicepay
+    user: invoicepay
+    ipAllowList: []              # aucune connexion depuis Internet

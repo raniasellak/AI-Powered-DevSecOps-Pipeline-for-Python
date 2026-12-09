@@ -41,7 +41,7 @@ jobs:
           bandit -r backend/app -ll -q
 
   # ------------------------------------------------------------------
-  # 2. Checkov — scan IaC (Dockerfile + docker-compose)
+  # 2. Checkov — scan IaC (Dockerfile, docker-compose, Render, workflows)
   # ------------------------------------------------------------------
   checkov:
     name: Checkov IaC Scan
@@ -51,14 +51,20 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      # Mode BLOQUANT (plus de --soft-fail) : un contrôle en échec arrête la
+      # pipeline avant le build et le déploiement. Version figée pour que le
+      # résultat ne change pas d'un run à l'autre sans modification du code.
       - name: Install Checkov
-        run: pip install checkov
+        run: pip install checkov==3.4.14
 
       - name: Run Checkov on Dockerfile
-        run: checkov -f backend/Dockerfile --framework dockerfile --soft-fail
+        run: checkov -f backend/Dockerfile --framework dockerfile --compact
 
-      - name: Run Checkov on docker-compose
-        run: checkov -f docker-compose.yml --framework yaml --soft-fail
+      - name: Run Checkov on docker-compose and Render Blueprints
+        run: checkov -f docker-compose.yml -f render.yaml -f render.production.yaml --framework yaml --compact
+
+      - name: Run Checkov on GitHub workflows
+        run: checkov -d .github/workflows --framework github_actions --compact
 
   # ------------------------------------------------------------------
   # 3. Build Docker image
@@ -122,8 +128,9 @@ jobs:
       # - image officielle actuelle (owasp/zap2docker-stable n'est plus publiée) ;
       # - zap-rules.tsv : règles ignorées / promues (format : id<TAB>IGNORE|WARN|FAIL) ;
       # - codes retour de zap-api-scan.py : 0 = OK, 1 = alerte FAIL, 2 = WARN, 3 = erreur.
-      #   Pour l'instant (mode rapport), seules les erreurs du scan lui-même (3)
-      #   font échouer le job ; il deviendra bloquant sur FAIL au sprint 3.
+      #   Mode BLOQUANT : toute alerte FAIL ou WARN fait échouer le job, donc
+      #   bloque le déploiement. Une alerte acceptée doit être justifiée dans
+      #   .github/zap-rules.tsv (IGNORE), jamais contournée dans ce fichier.
       - name: Run OWASP ZAP API scan (OpenAPI)
         run: |
           mkdir -p zap-out
@@ -151,8 +158,10 @@ jobs:
             exit 1
           fi
           if [ "$code" -ne 0 ]; then
-            echo "::warning::ZAP a trouvé des alertes (code $code) : voir le rapport"
+            echo "::error::ZAP a trouvé des alertes (code $code) : déploiement bloqué, voir le rapport"
+            exit 1
           fi
+          echo "ZAP : aucune alerte"
 
       - name: Upload ZAP report
         if: always()
@@ -183,6 +192,8 @@ jobs:
     concurrency:
       group: deploy-staging        # jamais deux déploiements en même temps
       cancel-in-progress: false
+    outputs:
+      deployed: ${{ steps.trigger.outputs.configured }}
 
     steps:
       - name: Trigger Render deploy
@@ -223,4 +234,68 @@ jobs:
             sleep 15
           done
           echo "::error::Le staging ne sert pas ${GITHUB_SHA::7} après 15 minutes"
+          exit 1
+
+  # ------------------------------------------------------------------
+  # 6. CD — Déploiement PRODUCTION (main uniquement, après le staging)
+  # ------------------------------------------------------------------
+  # - uniquement sur main, et seulement si ce même commit vient d'être
+  #   déployé et vérifié sur le staging ;
+  # - environnement GitHub « production » : y ajouter des « Required
+  #   reviewers » pour qu'une personne valide chaque mise en production ;
+  # - secret RENDER_PROD_DEPLOY_HOOK_URL, variable PRODUCTION_URL
+  #   (voir docs/deploiement.md). Sans eux, le job se termine sans déployer.
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: deploy-staging
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+
+    steps:
+      - name: Trigger Render deploy
+        id: trigger
+        env:
+          STAGING_DEPLOYED: ${{ needs.deploy-staging.outputs.deployed }}
+          DEPLOY_HOOK: ${{ secrets.RENDER_PROD_DEPLOY_HOOK_URL }}
+        run: |
+          if [ "$STAGING_DEPLOYED" != "true" ]; then
+            echo "::notice::Commit non déployé sur le staging : pas de mise en production"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::notice::RENDER_PROD_DEPLOY_HOOK_URL absent : production non configurée (voir docs/deploiement.md)"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 30 -X POST "$DEPLOY_HOOK" > /dev/null
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+          echo "Mise en production demandée pour ${GITHUB_SHA::7}"
+
+      - name: Wait for production to serve this commit
+        if: steps.trigger.outputs.configured == 'true'
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+        run: |
+          if [ -z "$PRODUCTION_URL" ]; then
+            echo "::error::Variable PRODUCTION_URL manquante"
+            exit 1
+          fi
+          for attempt in $(seq 1 60); do
+            version=$(curl --silent --max-time 10 "$PRODUCTION_URL/health" | sed -n 's/.*"version":"\([0-9a-f]*\)".*/\1/p')
+            if [ "$version" = "${GITHUB_SHA::7}" ]; then
+              echo "✅ Production à jour ($version) : $PRODUCTION_URL"
+              echo "Production déployée : $PRODUCTION_URL (commit $version)" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Tentative $attempt/60 : version en ligne = ${version:-indisponible}"
+            sleep 15
+          done
+          echo "::error::La production ne sert pas ${GITHUB_SHA::7} après 15 minutes"
           exit 1

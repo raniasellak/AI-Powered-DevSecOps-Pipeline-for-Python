@@ -55,6 +55,44 @@ curl https://invoicepay-api-staging.onrender.com/health
 - La base gratuite expire au bout de 30 jours : la recréer depuis le Blueprint
   si besoin, puis restaurer la dernière sauvegarde (voir ci-dessous).
 
+## Production
+
+```
+push sur main → … → staging déployé et vérifié
+  → job deploy-production (environnement GitHub « production »)
+  → validation par une personne (si « Required reviewers » est activé)
+  → Deploy Hook de la prod → attente de /health avec la bonne version
+```
+
+- Décrite dans `render.production.yaml` (offres payantes : service toujours
+  actif, sauvegardes quotidiennes de la base par Render).
+- Ne part **que de `main`** et **que si le même commit est déjà validé sur le
+  staging**.
+
+Mise en place :
+
+1. Dans Render : **New → Blueprint**, même dépôt, branche `main`,
+   *Blueprint Path* = `render.production.yaml`.
+2. Copier le Deploy Hook du service `invoicepay-api-prod`.
+3. Dans GitHub : **Settings → Environments → production** :
+   - cocher **Required reviewers** et s'ajouter (validation manuelle) ;
+   - secret `RENDER_PROD_DEPLOY_HOOK_URL` = l'URL du hook ;
+   - variable `PRODUCTION_URL` = l'adresse du service.
+
+## Contrôles bloquants
+
+Toute alerte arrête la pipeline **avant** le déploiement :
+
+| Étape | Bloque si |
+|---|---|
+| Tests (pytest) | un test échoue |
+| Bandit | une faille de sévérité moyenne ou haute |
+| Checkov | un contrôle échoue sur le Dockerfile, docker-compose, les Blueprints Render ou les workflows |
+| OWASP ZAP | une alerte FAIL ou WARN non justifiée dans `.github/zap-rules.tsv` |
+
+Une exception doit être écrite et justifiée dans le fichier de règles de
+l'outil, jamais en désactivant le contrôle dans le workflow.
+
 ## Sauvegardes et restauration
 
 Scripts dans `backend/scripts/` :
