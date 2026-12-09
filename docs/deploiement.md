@@ -55,7 +55,58 @@ curl https://invoicepay-api-staging.onrender.com/health
 - La base gratuite expire au bout de 30 jours : la recréer depuis le Blueprint
   si besoin, puis restaurer la dernière sauvegarde (voir ci-dessous).
 
-## Production
+## Production (Docker Compose) — choix retenu
+
+La production retenue tourne avec **Docker Compose** (`docker-compose.prod.yml`),
+sans service payant. Elle reprend les mêmes contrôles que la pipeline.
+
+| Service | Rôle | Sécurité |
+|---|---|---|
+| `api` | l'API InvoicePay | écoute seulement sur `127.0.0.1`, conteneur en lecture seule, utilisateur non-root, aucune capacité Linux, `no-new-privileges` |
+| `db` | PostgreSQL 16 | **aucun port publié** : joignable uniquement par l'API et la sauvegarde sur un réseau interne |
+| `backup` | sauvegarde au démarrage puis toutes les 24 h (`backup_db.sh`) | garde les 7 dernières dans `./backups` (hors Git), empreinte SHA-256 |
+
+Les secrets sont dans `.env.prod` (ignoré par Git), créé à partir de
+`.env.prod.example`.
+
+### Déployer
+
+```powershell
+Copy-Item .env.prod.example .env.prod   # une seule fois, puis remplir les secrets
+powershell -ExecutionPolicy Bypass -File scripts\deploy_prod.ps1
+```
+
+`scripts/deploy_prod.ps1` applique la règle « seul du code validé part en
+production » :
+
+1. refuse s'il y a des modifications non commitées ;
+2. vérifie sur GitHub que la pipeline est **verte** pour ce commit ;
+3. sauvegarde la base avant la mise à jour ;
+4. reconstruit et redémarre les conteneurs ;
+5. attend que `/health` renvoie la version du commit
+   (`http://127.0.0.1:8080/health`).
+
+### Commandes utiles
+
+```powershell
+docker compose -f docker-compose.prod.yml --env-file .env.prod ps
+docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f api
+docker compose -f docker-compose.prod.yml --env-file .env.prod down   # garde les données
+```
+
+Restaurer une sauvegarde de prod :
+
+```powershell
+docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm --entrypoint sh `
+  -e TARGET_DATABASE_URL=postgresql://invoicepay:<mot de passe>@db:5432/invoicepay `
+  backup /scripts/restore_db.sh /backups/<fichier>.dump
+```
+
+Essai local réalisé : les 3 conteneurs démarrent, `/health` renvoie la
+version, la première sauvegarde est créée, la base n'est pas joignable depuis
+l'hôte et le système de fichiers de l'API refuse l'écriture.
+
+## Production sur Render (option payante, non retenue)
 
 ```
 push sur main → … → staging déployé et vérifié

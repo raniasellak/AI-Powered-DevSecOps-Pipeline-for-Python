@@ -28,6 +28,8 @@ app.include_router(invoices_router)
 
 @app.get("/health")
 def health():
-    # RENDER_GIT_COMMIT est fourni par Render : la CI s'en sert pour vérifier
-    # que le staging sert bien le commit qui a passé tous les contrôles.
-    return {"status": "ok", "version": os.getenv("RENDER_GIT_COMMIT", "dev")[:7]}
+    # Version déployée : RENDER_GIT_COMMIT (fourni par Render) ou APP_VERSION
+    # (posée par scripts/deploy_prod.ps1). Sert à vérifier que l'environnement
+    # sert bien le commit qui a passé tous les contrôles de la pipeline.
+    version = os.getenv("RENDER_GIT_COMMIT") or os.getenv("APP_VERSION", "dev")
+    return {"status": "ok", "version": version[:7]}

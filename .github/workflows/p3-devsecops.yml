@@ -60,8 +60,8 @@ jobs:
       - name: Run Checkov on Dockerfile
         run: checkov -f backend/Dockerfile --framework dockerfile --compact
 
-      - name: Run Checkov on docker-compose and Render Blueprints
-        run: checkov -f docker-compose.yml -f render.yaml -f render.production.yaml --framework yaml --compact
+      - name: Run Checkov on docker-compose files and Render Blueprints
+        run: checkov -f docker-compose.yml -f docker-compose.prod.yml -f render.yaml -f render.production.yaml --framework yaml --compact
 
       - name: Run Checkov on GitHub workflows
         run: checkov -d .github/workflows --framework github_actions --compact

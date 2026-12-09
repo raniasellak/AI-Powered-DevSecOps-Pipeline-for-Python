@@ -4,3 +4,7 @@ __pycache__/
 .env
 dev.db
 *.db
+
+# Production Docker Compose : secrets et sauvegardes (données personnelles)
+.env.prod
+backups/

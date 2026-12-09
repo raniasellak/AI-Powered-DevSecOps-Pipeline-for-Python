@@ -1,0 +1,88 @@
+# PRODUCTION d'InvoicePay avec Docker Compose (P3 : déploiement)
+# Guide : docs/deploiement.md, section « Production (Docker Compose) »
+#
+# Lancement (depuis la racine du dépôt) :
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+# ou, mieux, le script scripts/deploy_prod.ps1 qui vérifie d'abord que la
+# pipeline GitHub est verte et fait une sauvegarde avant de déployer.
+#
+# Différences avec docker-compose.yml (développement) :
+# - aucun secret dans ce fichier : tout vient de .env.prod (jamais commité) ;
+# - la base n'a AUCUN port publié : seule l'API la voit, sur un réseau interne ;
+# - l'API n'écoute que sur 127.0.0.1 (pas exposée au réseau local) ;
+# - conteneur API en lecture seule, sans privilèges ni capacités Linux ;
+# - service « backup » : sauvegarde quotidienne avec backend/scripts/backup_db.sh.
+
+name: invoicepay-prod
+
+services:
+  api:
+    build:
+      context: ./backend
+    image: invoicepay-api:prod
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8000"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY manquante dans .env.prod}
+      APP_VERSION: ${APP_VERSION:-dev}   # renvoyée par /health
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - backend
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans .env.prod}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes:
+      - pgdata-prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+
+  # Sauvegarde au démarrage puis toutes les BACKUP_INTERVAL secondes (24 h),
+  # en gardant les BACKUP_KEEP dernières dans ./backups (hors Git).
+  backup:
+    image: postgres:16-alpine
+    entrypoint: ["sh", "-c", "while true; do sh /scripts/backup_db.sh; sleep $${BACKUP_INTERVAL}; done"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
+      BACKUP_DIR: /backups
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
+      BACKUP_INTERVAL: ${BACKUP_INTERVAL:-86400}
+    volumes:
+      - ./backend/scripts:/scripts:ro
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+
+networks:
+  backend:
+
+volumes:
+  pgdata-prod:
