@@ -1,0 +1,22 @@
+# Backend Python
+fastapi==0.143.0
+uvicorn[standard]==0.54.0
+pydantic==2.14.1
+pydantic-settings==2.15.0
+SQLAlchemy==2.1.4
+psycopg[binary]==3.3.7
+argon2-cffi==25.1.0
+PyJWT==2.15.1
+python-multipart==0.0.32
+python-dotenv==1.2.4
+email-validator==2.3.0
+
+# MFA TOTP
+pyotp==2.12.2
+
+# Monitoring Prometheus
+prometheus-client==0.21.0
+prometheus-fastapi-instrumentator==7.1.0
+
+# Email SMTP
+aiosmtplib==3.0.2

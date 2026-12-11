@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#6C63FF"/>
+      <stop offset="100%" style="stop-color:#3B82F6"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#ffffff;stop-opacity:0.25"/>
+      <stop offset="100%" style="stop-color:#ffffff;stop-opacity:0"/>
+    </linearGradient>
+  </defs>
+  <!-- Background rounded square -->
+  <rect width="512" height="512" rx="110" ry="110" fill="url(#bg)"/>
+  <rect width="512" height="256" rx="110" ry="110" fill="url(#shine)"/>
+  <!-- Invoice document -->
+  <rect x="136" y="96" width="240" height="300" rx="20" ry="20" fill="white" opacity="0.95"/>
+  <!-- Header bar on doc -->
+  <rect x="136" y="96" width="240" height="72" rx="20" ry="20" fill="#6C63FF" opacity="0.9"/>
+  <rect x="136" y="140" width="240" height="28" fill="#6C63FF" opacity="0.9"/>
+  <!-- IP text in header -->
+  <text x="256" y="145" font-family="Arial,sans-serif" font-size="36" font-weight="900" fill="white" text-anchor="middle">IP</text>
+  <!-- Lines on document -->
+  <rect x="164" y="196" width="100" height="12" rx="6" fill="#6C63FF" opacity="0.7"/>
+  <rect x="164" y="220" width="160" height="10" rx="5" fill="#94A3B8" opacity="0.6"/>
+  <rect x="164" y="242" width="140" height="10" rx="5" fill="#94A3B8" opacity="0.6"/>
+  <!-- Divider -->
+  <rect x="164" y="268" width="184" height="2" rx="1" fill="#E2E8F0"/>
+  <!-- Amount line -->
+  <rect x="164" y="284" width="80" height="12" rx="6" fill="#94A3B8" opacity="0.5"/>
+  <rect x="284" y="284" width="64" height="12" rx="6" fill="#6C63FF" opacity="0.9"/>
+  <!-- Check badge -->
+  <circle cx="372" cy="348" r="52" fill="#03DAC6"/>
+  <circle cx="372" cy="348" r="44" fill="#00C4B4"/>
+  <!-- Checkmark -->
+  <path d="M350 348 L366 364 L396 334" stroke="white" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

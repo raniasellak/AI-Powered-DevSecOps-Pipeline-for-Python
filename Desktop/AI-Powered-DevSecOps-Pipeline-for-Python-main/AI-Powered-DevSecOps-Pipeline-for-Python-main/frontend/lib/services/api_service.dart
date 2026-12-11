@@ -5,6 +5,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 const String baseUrl = 'http://localhost:8000';
 
 class ApiService {
+  static const String baseUrl = 'http://localhost:8000';
+  static final ApiService instance = ApiService._();
+  ApiService._();
+
   // ── Token storage ──────────────────────────────────────────────────────────
 
   static Future<void> saveTokens(String access, String refresh) async {
@@ -28,7 +32,7 @@ class ApiService {
         'Content-Type': 'application/json',
       };
 
-  static Future<Map<String, String>> _authHeaders() async {
+  static Future<Map<String, String>> authHeaders() async {
     final token = await getAccessToken();
     return {
       'Content-Type': 'application/json',
@@ -70,7 +74,7 @@ class ApiService {
 
   /// Profil de l'utilisateur connecté
   static Future<Map<String, dynamic>> getMe() async {
-    final headers = await _authHeaders();
+    final headers = await authHeaders();
     final response = await http.get(
       Uri.parse('$baseUrl/auth/me'),
       headers: headers,
@@ -85,7 +89,7 @@ class ApiService {
   static Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     final refresh = prefs.getString('refresh_token') ?? '';
-    final headers = await _authHeaders();
+    final headers = await authHeaders();
     await http.post(
       Uri.parse('$baseUrl/auth/logout'),
       headers: headers,
@@ -97,7 +101,7 @@ class ApiService {
   // ── Organisations ──────────────────────────────────────────────────────────
 
   static Future<List<dynamic>> getMembers(String orgId) async {
-    final headers = await _authHeaders();
+    final headers = await authHeaders();
     final response = await http.get(
       Uri.parse('$baseUrl/organisations/$orgId/members'),
       headers: headers,
@@ -110,7 +114,7 @@ class ApiService {
 
   static Future<Map<String, dynamic>> inviteMember(
       String orgId, String email, String role) async {
-    final headers = await _authHeaders();
+    final headers = await authHeaders();
     final response = await http.post(
       Uri.parse('$baseUrl/organisations/$orgId/members'),
       headers: headers,
@@ -124,7 +128,7 @@ class ApiService {
   }
 
   static Future<void> removeMember(String orgId, String memberId) async {
-    final headers = await _authHeaders();
+    final headers = await authHeaders();
     final response = await http.delete(
       Uri.parse('$baseUrl/organisations/$orgId/members/$memberId'),
       headers: headers,
@@ -136,7 +140,7 @@ class ApiService {
   }
 
   static Future<Map<String, dynamic>> getOrganisation(String orgId) async {
-    final headers = await _authHeaders();
+    final headers = await authHeaders();
     final response = await http.get(
       Uri.parse('$baseUrl/organisations/$orgId'),
       headers: headers,

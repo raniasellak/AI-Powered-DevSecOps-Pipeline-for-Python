@@ -1,224 +1,150 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/api_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/ip_widgets.dart';
 import 'profile_screen.dart';
 import 'login_screen.dart';
 
 class MfaScreen extends StatefulWidget {
   final String tempToken;
-
   const MfaScreen({super.key, required this.tempToken});
-
   @override
   State<MfaScreen> createState() => _MfaScreenState();
 }
 
-class _MfaScreenState extends State<MfaScreen> {
+class _MfaScreenState extends State<MfaScreen> with SingleTickerProviderStateMixin {
   final _codeCtrl = TextEditingController();
   bool _loading = false;
-  String? _errorMessage;
+  String? _error;
+  late AnimationController _pulseCtrl;
+  late Animation<double> _pulse;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 2))
+      ..repeat(reverse: true);
+    _pulse = Tween<double>(begin: 1.0, end: 1.06)
+        .animate(CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut));
+  }
+
+  @override
+  void dispose() { _codeCtrl.dispose(); _pulseCtrl.dispose(); super.dispose(); }
 
   Future<void> _submit() async {
     final code = _codeCtrl.text.trim();
-    if (code.length != 6) {
-      setState(() => _errorMessage = 'Le code doit contenir 6 chiffres');
-      return;
-    }
-
-    setState(() {
-      _loading = true;
-      _errorMessage = null;
-    });
-
+    if (code.length != 6) { setState(() => _error = '6 digits required'); return; }
+    setState(() { _loading = true; _error = null; });
     try {
       final result = await ApiService.validateMfa(widget.tempToken, code);
-
-      await ApiService.saveTokens(
-        result['access_token'],
-        result['refresh_token'],
-      );
-
+      await ApiService.saveTokens(result['access_token'], result['refresh_token']);
       if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const ProfileScreen()),
-      );
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const ProfileScreen()));
     } catch (e) {
-      setState(() {
-        _errorMessage = e.toString().replaceFirst('Exception: ', '');
-        _codeCtrl.clear();
-      });
+      setState(() { _error = e.toString().replaceFirst('Exception: ', ''); _codeCtrl.clear(); });
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
   @override
-  void dispose() {
-    _codeCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: AppTheme.bg,
+      appBar: AppBar(
+        backgroundColor: AppTheme.bgWhite,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: AppTheme.text),
+          onPressed: () => Navigator.pushReplacement(context,
+              MaterialPageRoute(builder: (_) => const LoginScreen())),
+        ),
+        bottom: const PreferredSize(preferredSize: Size.fromHeight(1),
+            child: Divider(height: 1, color: AppTheme.border)),
+      ),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Card(
-              elevation: 4,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Icône
-                    Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1976D2).withOpacity(0.1),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.shield_outlined,
-                        size: 40,
-                        color: Color(0xFF1976D2),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-
-                    const Text(
-                      'Vérification en deux étapes',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Entrez le code à 6 chiffres\ngénéré par votre application TOTP\n(Google Authenticator, Authy…)',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.grey,
-                        height: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 32),
-
-                    // Champ code OTP
-                    TextFormField(
-                      controller: _codeCtrl,
-                      keyboardType: TextInputType.number,
-                      maxLength: 6,
-                      textAlign: TextAlign.center,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                      ],
-                      style: const TextStyle(
-                        fontSize: 28,
-                        letterSpacing: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      decoration: InputDecoration(
-                        counterText: '',
-                        hintText: '000000',
-                        hintStyle: TextStyle(
-                          color: Colors.grey.shade300,
-                          letterSpacing: 12,
-                        ),
-                        border: const OutlineInputBorder(),
-                        focusedBorder: const OutlineInputBorder(
-                          borderSide: BorderSide(
-                            color: Color(0xFF1976D2),
-                            width: 2,
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Column(
+              children: [
+                const IPLogo(size: 44),
+                const SizedBox(height: 32),
+                IPCard(
+                  elevated: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Icon
+                      AnimatedBuilder(
+                        animation: _pulse,
+                        builder: (_, child) => Transform.scale(scale: _pulse.value, child: child),
+                        child: Container(
+                          width: 72, height: 72,
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryLight,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppTheme.primary.withValues(alpha: 0.2), width: 2),
                           ),
+                          child: const Icon(Icons.shield_outlined, color: AppTheme.primary, size: 34),
                         ),
                       ),
-                      onChanged: (v) {
-                        if (v.length == 6) _submit();
-                      },
-                    ),
-
-                    // Erreur
-                    if (_errorMessage != null) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 20),
+                      const Text('Two-Factor Authentication',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppTheme.text)),
+                      const SizedBox(height: 8),
+                      const Text('Enter the 6-digit code from your authenticator app',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 13.5, color: AppTheme.textMuted, height: 1.5)),
+                      const SizedBox(height: 28),
+                      // OTP field
                       Container(
-                        padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: Colors.red.shade50,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.red.shade200),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppTheme.primary.withValues(alpha: 0.4), width: 2),
+                          color: AppTheme.bgWhite,
                         ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.error_outline,
-                                color: Colors.red, size: 18),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                _errorMessage!,
-                                style: const TextStyle(color: Colors.red),
-                              ),
-                            ),
-                          ],
+                        child: TextField(
+                          controller: _codeCtrl,
+                          keyboardType: TextInputType.number,
+                          maxLength: 6,
+                          textAlign: TextAlign.center,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          style: const TextStyle(fontSize: 32, letterSpacing: 14,
+                              fontWeight: FontWeight.bold, color: AppTheme.text),
+                          decoration: InputDecoration(
+                            counterText: '',
+                            hintText: '······',
+                            hintStyle: TextStyle(color: AppTheme.textMuted.withValues(alpha: 0.4),
+                                letterSpacing: 14, fontSize: 32),
+                            border: InputBorder.none,
+                            contentPadding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
+                          ),
+                          onChanged: (v) { if (v.length == 6) _submit(); },
                         ),
+                      ),
+                      if (_error != null) ...[
+                        const SizedBox(height: 14),
+                        ErrorBanner(_error!),
+                      ],
+                      const SizedBox(height: 20),
+                      IPButton(
+                        onPressed: _loading ? null : _submit,
+                        height: 50,
+                        child: _loading
+                            ? const SizedBox(width: 20, height: 20,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : const Text('Verify', style: TextStyle(fontSize: 15,
+                                fontWeight: FontWeight.w700, color: Colors.white)),
                       ),
                     ],
-
-                    const SizedBox(height: 24),
-
-                    // Bouton valider
-                    SizedBox(
-                      height: 48,
-                      child: ElevatedButton(
-                        onPressed: _loading ? null : _submit,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF1976D2),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        child: _loading
-                            ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text(
-                                'Valider',
-                                style: TextStyle(fontSize: 16),
-                              ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    // Retour login
-                    TextButton(
-                      onPressed: () => Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const LoginScreen()),
-                      ),
-                      child: const Text('← Retour à la connexion'),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),

@@ -1,0 +1,41 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+*.db
+*.sqlite3
+reset_user.py
+run_tests.py
+test_register.py
+test_email_complet.py
+test.db
+test_check.db
+
+# Reports (générés en CI)
+reports/
+
+# Flutter
+frontend/build/
+frontend/.dart_tool/
+frontend/.flutter-plugins
+frontend/.flutter-plugins-dependencies
+frontend/pubspec.lock
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Fonts (binaires volumineux)
+frontend/fonts/
+
+# Landing page HTML séparée
+frontend/web/landing.html

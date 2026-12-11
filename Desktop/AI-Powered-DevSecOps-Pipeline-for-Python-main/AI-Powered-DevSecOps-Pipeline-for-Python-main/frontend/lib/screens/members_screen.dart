@@ -1,45 +1,34 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/ip_widgets.dart';
 
 class MembersScreen extends StatefulWidget {
   const MembersScreen({super.key});
-
   @override
   State<MembersScreen> createState() => _MembersScreenState();
 }
 
 class _MembersScreenState extends State<MembersScreen> {
   final _orgIdCtrl = TextEditingController();
+  final _inviteEmailCtrl = TextEditingController();
+  final _inviteFormKey = GlobalKey<FormState>();
   List<dynamic> _members = [];
   Map<String, dynamic>? _org;
   bool _loading = false;
   bool _orgLoaded = false;
-  String? _error;
-
-  // Formulaire invitation
-  final _inviteFormKey = GlobalKey<FormState>();
-  final _inviteEmailCtrl = TextEditingController();
-  String _inviteRole = 'manager';
   bool _inviting = false;
+  String? _error;
+  String _inviteRole = 'manager';
 
   Future<void> _loadOrg() async {
-    final orgId = _orgIdCtrl.text.trim();
-    if (orgId.isEmpty) return;
-
-    setState(() {
-      _loading = true;
-      _error = null;
-      _orgLoaded = false;
-    });
-
+    final id = _orgIdCtrl.text.trim();
+    if (id.isEmpty) return;
+    setState(() { _loading = true; _error = null; _orgLoaded = false; });
     try {
-      final org = await ApiService.getOrganisation(orgId);
-      final members = await ApiService.getMembers(orgId);
-      setState(() {
-        _org = org;
-        _members = members;
-        _orgLoaded = true;
-      });
+      final org = await ApiService.getOrganisation(id);
+      final members = await ApiService.getMembers(id);
+      setState(() { _org = org; _members = members; _orgLoaded = true; });
     } catch (e) {
       setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -47,88 +36,94 @@ class _MembersScreenState extends State<MembersScreen> {
     }
   }
 
-  Future<void> _inviteMember() async {
+  Future<void> _invite() async {
     if (!_inviteFormKey.currentState!.validate()) return;
-    final orgId = _orgIdCtrl.text.trim();
-
     setState(() => _inviting = true);
     try {
       await ApiService.inviteMember(
-        orgId,
-        _inviteEmailCtrl.text.trim(),
-        _inviteRole,
-      );
+          _orgIdCtrl.text.trim(), _inviteEmailCtrl.text.trim(), _inviteRole);
       _inviteEmailCtrl.clear();
       await _loadOrg();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Membre invité avec succès'),
-            backgroundColor: Colors.green,
-          ),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: const Text('âœ… Membre invitÃ©'),
+          backgroundColor: AppTheme.secondary,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content:
-                Text(e.toString().replaceFirst('Exception: ', '')),
-            backgroundColor: Colors.red,
-          ),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppTheme.accent,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ));
       }
     } finally {
       if (mounted) setState(() => _inviting = false);
     }
   }
 
-  Future<void> _removeMember(String memberId, String memberUserId) async {
-    final confirmed = await showDialog<bool>(
+  Future<void> _remove(String memberId) async {
+    final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Confirmer la suppression'),
-        content: const Text(
-            'Voulez-vous vraiment retirer ce membre de l\'organisation ?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annuler'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style:
-                ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Retirer',
-                style: TextStyle(color: Colors.white)),
-          ),
-        ],
+      builder: (ctx) => Dialog(
+        backgroundColor: AppTheme.bgCard,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.person_remove, color: AppTheme.accent, size: 48),
+            const SizedBox(height: 14),
+            const Text('Retirer ce membre ?',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold,
+                    color: AppTheme.text)),
+            const SizedBox(height: 8),
+            Text('Cette action est irrÃ©versible.',
+                style: TextStyle(color: AppTheme.textMuted)),
+            const SizedBox(height: 24),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: AppTheme.textMuted),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  child: Text('Annuler',
+                      style: TextStyle(color: Colors.black.withValues(alpha: 0.7))),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: IPButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  height: 44,
+                  colors: [AppTheme.accent, const Color(0xFFFF4081)],
+                  child: const Text('Retirer',
+                      style: TextStyle(color: AppTheme.text,
+                          fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ]),
+          ]),
+        ),
       ),
     );
-
-    if (confirmed != true) return;
-
-    final orgId = _orgIdCtrl.text.trim();
+    if (ok != true) return;
     try {
-      await ApiService.removeMember(orgId, memberId);
+      await ApiService.removeMember(_orgIdCtrl.text.trim(), memberId);
       await _loadOrg();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Membre retiré'),
-            backgroundColor: Colors.orange,
-          ),
-        );
-      }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content:
-                Text(e.toString().replaceFirst('Exception: ', '')),
-            backgroundColor: Colors.red,
-          ),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppTheme.accent,
+        ));
       }
     }
   }
@@ -143,337 +138,332 @@ class _MembersScreenState extends State<MembersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Gestion des membres'),
-        backgroundColor: const Color(0xFF1976D2),
-        foregroundColor: Colors.white,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // ── Chercher organisation ────────────────────────────
-                Card(
-                  elevation: 2,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Identifiant de l\'organisation',
-                          style: TextStyle(fontWeight: FontWeight.bold),
+      body: SafeArea(
+          child: Column(
+            children: [
+              // AppBar custom
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: AppTheme.textMuted,
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _orgIdCtrl,
-                                decoration: const InputDecoration(
-                                  hintText: 'UUID de l\'organisation',
-                                  border: OutlineInputBorder(),
-                                  prefixIcon: Icon(Icons.business),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            ElevatedButton(
-                              onPressed: _loading ? null : _loadOrg,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF1976D2),
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                    vertical: 16, horizontal: 20),
-                              ),
-                              child: _loading
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : const Icon(Icons.search),
-                            ),
-                          ],
-                        ),
-                        if (_error != null) ...[
-                          const SizedBox(height: 8),
-                          Text(_error!,
-                              style: const TextStyle(color: Colors.red)),
-                        ],
-                      ],
+                        child: const Icon(Icons.arrow_back, color: AppTheme.text, size: 20),
+                      ),
+                      onPressed: () => Navigator.pop(context),
                     ),
-                  ),
+                    const SizedBox(width: 12),
+                    const Text('Gestion des membres',
+                        style: TextStyle(fontSize: 20,
+                            fontWeight: FontWeight.bold, color: AppTheme.text)),
+                  ],
                 ),
-
-                if (_orgLoaded && _org != null) ...[
-                  const SizedBox(height: 16),
-
-                  // ── Info organisation ────────────────────────────
-                  Card(
-                    elevation: 2,
-                    color: const Color(0xFF1976D2).withOpacity(0.05),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(
-                        color: const Color(0xFF1976D2).withOpacity(0.3),
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.business,
-                              color: Color(0xFF1976D2), size: 32),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _org!['name'] as String,
-                                  style: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                Text(
-                                  '${_members.length} membre(s)',
-                                  style: const TextStyle(
-                                    color: Colors.grey,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // ── Liste des membres ───────────────────────────
-                  Card(
-                    elevation: 2,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(Icons.group,
-                                  color: Color(0xFF1976D2)),
-                              const SizedBox(width: 8),
-                              const Text(
-                                'Membres',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const Spacer(),
-                              IconButton(
-                                icon: const Icon(Icons.refresh),
-                                tooltip: 'Actualiser',
-                                onPressed: _loadOrg,
-                              ),
-                            ],
-                          ),
-                          const Divider(),
-                          if (_members.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 16),
-                              child: Center(
-                                child: Text(
-                                  'Aucun membre pour le moment',
-                                  style: TextStyle(color: Colors.grey),
-                                ),
-                              ),
-                            )
-                          else
-                            ListView.separated(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount: _members.length,
-                              separatorBuilder: (_, __) =>
-                                  const Divider(height: 1),
-                              itemBuilder: (ctx, i) {
-                                final m = _members[i];
-                                final role =
-                                    (m['org_role'] as String).toUpperCase();
-                                return ListTile(
-                                  leading: CircleAvatar(
-                                    backgroundColor: _roleColor(m['org_role']),
-                                    child: Text(
-                                      role.substring(0, 1),
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                  title: Text(
-                                    'User ${(m['user_id'] as String).substring(0, 8).toUpperCase()}',
-                                    style: const TextStyle(fontSize: 13),
-                                  ),
-                                  subtitle: Text(
-                                    role,
-                                    style: TextStyle(
-                                      color: _roleColor(m['org_role']),
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  trailing: IconButton(
-                                    icon: const Icon(Icons.person_remove,
-                                        color: Colors.red),
-                                    tooltip: 'Retirer',
-                                    onPressed: () => _removeMember(
-                                      m['id'] as String,
-                                      m['user_id'] as String,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // ── Inviter un membre ───────────────────────────
-                  Card(
-                    elevation: 2,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Form(
-                        key: _inviteFormKey,
+              ),
+              const SizedBox(height: 16),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      // â”€â”€ Chercher org â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                      IPCard(
+                        padding: const EdgeInsets.all(16),
+                        borderRadius: 16,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Row(
-                              children: [
-                                Icon(Icons.person_add,
-                                    color: Color(0xFF1976D2)),
-                                SizedBox(width: 8),
-                                Text(
-                                  'Inviter un membre',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
+                            Text('Identifiant organisation',
+                                style: TextStyle(
+                                    color: AppTheme.textMuted,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 8),
+                            Row(children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _orgIdCtrl,
+                                  style: const TextStyle(color: AppTheme.text, fontSize: 13),
+                                  decoration: InputDecoration(
+                                    hintText: 'UUID de l\'organisation',
+                                    hintStyle: TextStyle(
+                                        color: AppTheme.textMuted,
+                                        fontSize: 13),
+                                    prefixIcon: const Icon(Icons.business,
+                                        color: AppTheme.primary, size: 20),
+                                    filled: true,
+                                    fillColor: AppTheme.textMuted,
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: BorderSide(
+                                          color: AppTheme.textMuted),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: BorderSide(
+                                          color: AppTheme.textMuted),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: const BorderSide(
+                                          color: AppTheme.primary, width: 2),
+                                    ),
                                   ),
                                 ),
-                              ],
-                            ),
-                            const Divider(),
-                            TextFormField(
-                              controller: _inviteEmailCtrl,
-                              keyboardType: TextInputType.emailAddress,
-                              decoration: const InputDecoration(
-                                labelText: 'Email du membre',
-                                prefixIcon: Icon(Icons.email_outlined),
-                                border: OutlineInputBorder(),
                               ),
-                              validator: (v) {
-                                if (v == null || v.isEmpty) {
-                                  return 'Email requis';
-                                }
-                                if (!v.contains('@')) return 'Email invalide';
-                                return null;
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            DropdownButtonFormField<String>(
-                              value: _inviteRole,
-                              decoration: const InputDecoration(
-                                labelText: 'Rôle',
-                                prefixIcon: Icon(Icons.badge_outlined),
-                                border: OutlineInputBorder(),
-                              ),
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 'manager',
-                                  child: Text('Manager'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'finance',
-                                  child: Text('Finance'),
-                                ),
-                              ],
-                              onChanged: (v) =>
-                                  setState(() => _inviteRole = v!),
-                            ),
-                            const SizedBox(height: 16),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 46,
-                              child: ElevatedButton.icon(
-                                onPressed: _inviting ? null : _inviteMember,
-                                icon: _inviting
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
+                              const SizedBox(width: 10),
+                              IPButton(
+                                onPressed: _loading ? null : _loadOrg,
+                                height: 50,
+                                child: _loading
+                                    ? const SizedBox(width: 20, height: 20,
                                         child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : const Icon(Icons.send),
-                                label: const Text('Envoyer l\'invitation'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF388E3C),
-                                  foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                ),
+                                            strokeWidth: 2, color: AppTheme.text))
+                                    : const Icon(Icons.search, color: AppTheme.text),
                               ),
-                            ),
+                            ]),
+                            if (_error != null) ...[
+                              const SizedBox(height: 8),
+                              Text(_error!,
+                                  style: const TextStyle(
+                                      color: AppTheme.accent, fontSize: 12)),
+                            ],
                           ],
                         ),
                       ),
-                    ),
+
+                      if (_orgLoaded && _org != null) ...[
+                        const SizedBox(height: 14),
+                        // â”€â”€ Org info â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                                colors: [AppTheme.primary, Color(0xFF3B82F6)]),
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [BoxShadow(
+                                color: AppTheme.primary.withValues(alpha: 0.3),
+                                blurRadius: 16)],
+                          ),
+                          child: Row(children: [
+                            const Icon(Icons.business, color: AppTheme.text, size: 32),
+                            const SizedBox(width: 12),
+                            Expanded(child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(_org!['name'] as String,
+                                    style: const TextStyle(
+                                        fontSize: 16, fontWeight: FontWeight.bold,
+                                        color: AppTheme.text)),
+                                Text('${_members.length} membre(s)',
+                                    style: TextStyle(
+                                        color: AppTheme.textMuted,
+                                        fontSize: 12)),
+                              ],
+                            )),
+                          ]),
+                        ),
+
+                        const SizedBox(height: 14),
+                        // â”€â”€ Liste membres â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                        IPCard(
+                          padding: const EdgeInsets.all(16),
+                          borderRadius: 16,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('Membres',
+                                      style: TextStyle(
+                                          color: AppTheme.text,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16)),
+                                  IconButton(
+                                    icon: Icon(Icons.refresh,
+                                        color: Colors.black.withValues(alpha: 0.54), size: 20),
+                                    onPressed: _loadOrg,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              if (_members.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 20),
+                                  child: Center(child: Text('Aucun membre',
+                                      style: TextStyle(
+                                          color: AppTheme.textMuted))),
+                                )
+                              else
+                                ...(_members.map((m) => _memberTile(m))),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 14),
+                        // â”€â”€ Inviter â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                        IPCard(
+                          padding: const EdgeInsets.all(16),
+                          borderRadius: 16,
+                          child: Form(
+                            key: _inviteFormKey,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Row(children: [
+                                  Icon(Icons.person_add,
+                                      color: AppTheme.secondary, size: 20),
+                                  SizedBox(width: 8),
+                                  Text('Inviter un membre',
+                                      style: TextStyle(
+                                          color: AppTheme.text,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16)),
+                                ]),
+                                const SizedBox(height: 14),
+                                IPTextField(
+                                  controller: _inviteEmailCtrl,
+                                  label: 'Email du membre',
+                                  icon: Icons.email_outlined,
+                                  keyboardType: TextInputType.emailAddress,
+                                  validator: (v) {
+                                    if (v == null || v.isEmpty) return 'Requis';
+                                    if (!v.contains('@')) return 'Email invalide';
+                                    return null;
+                                  },
+                                ),
+                                const SizedBox(height: 12),
+                                // RÃ´le chips
+                                Row(children: [
+                                  _inviteRoleChip('manager', 'Manager'),
+                                  const SizedBox(width: 10),
+                                  _inviteRoleChip('finance', 'Finance'),
+                                ]),
+                                const SizedBox(height: 16),
+                                IPButton(
+                                  onPressed: _inviting ? null : _invite,
+                                  colors: [
+                                    const Color(0xFF00B09B), AppTheme.secondary],
+                                  child: _inviting
+                                      ? const SizedBox(width: 20, height: 20,
+                                          child: CircularProgressIndicator(
+                                              strokeWidth: 2, color: AppTheme.text))
+                                      : const Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Icon(Icons.send, color: AppTheme.text, size: 18),
+                                            SizedBox(width: 8),
+                                            Text('Envoyer l\'invitation',
+                                                style: TextStyle(
+                                                    color: AppTheme.text,
+                                                    fontWeight: FontWeight.bold)),
+                                          ],
+                                        ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 20),
+                    ],
                   ),
-                ],
-              ],
-            ),
+                ),
+              ),
+            ],
           ),
         ),
+    );
+  }
+  Widget _memberTile(Map<String, dynamic> m) {
+    final role = m['org_role'] as String;
+    final userId = (m['user_id'] as String).substring(0, 8).toUpperCase();
+    final color = role == 'owner'
+        ? AppTheme.primary
+        : role == 'manager'
+            ? AppTheme.secondary
+            : Colors.orange;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.textMuted,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.textMuted),
       ),
+      child: Row(children: [
+        Container(
+          width: 40, height: 40,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+                colors: [color, color.withValues(alpha: 0.6)]),
+            shape: BoxShape.circle,
+          ),
+          child: Center(child: Text(role.substring(0, 1).toUpperCase(),
+              style: const TextStyle(color: AppTheme.text,
+                  fontWeight: FontWeight.bold))),
+        ),
+        const SizedBox(width: 12),
+        Expanded(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('User $userId',
+                style: const TextStyle(color: AppTheme.text, fontSize: 13,
+                    fontWeight: FontWeight.w600)),
+            Text(role.toUpperCase(),
+                style: TextStyle(color: color, fontSize: 11,
+                    fontWeight: FontWeight.bold)),
+          ],
+        )),
+        IconButton(
+          icon: Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: AppTheme.accent.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Icon(Icons.person_remove,
+                color: AppTheme.accent, size: 16),
+          ),
+          onPressed: () => _remove(m['id'] as String),
+        ),
+      ]),
     );
   }
 
-  Color _roleColor(String role) {
-    switch (role.toLowerCase()) {
-      case 'owner':
-        return const Color(0xFF1976D2);
-      case 'manager':
-        return const Color(0xFF388E3C);
-      case 'finance':
-        return const Color(0xFFF57C00);
-      default:
-        return Colors.grey;
-    }
+  Widget _inviteRoleChip(String value, String label) {
+    final selected = _inviteRole == value;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _inviteRole = value),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            gradient: selected
+                ? const LinearGradient(
+                    colors: [AppTheme.secondary, Color(0xFF00B09B)])
+                : null,
+            color: selected ? null : AppTheme.textMuted,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected
+                  ? AppTheme.secondary
+                  : AppTheme.textMuted,
+            ),
+          ),
+          child: Center(child: Text(label,
+              style: TextStyle(
+                  color: AppTheme.text,
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.bold : FontWeight.normal))),
+        ),
+      ),
+    );
   }
 }

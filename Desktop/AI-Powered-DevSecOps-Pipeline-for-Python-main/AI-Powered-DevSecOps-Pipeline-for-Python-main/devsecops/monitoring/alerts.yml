@@ -1,0 +1,62 @@
+groups:
+  - name: invoicepay_security
+    rules:
+
+      # Alerte R06 — Force brute : > 10 échecs de connexion en 5 minutes
+      - alert: BruteForceDetected
+        expr: increase(invoicepay_login_failures_total[5m]) > 10
+        for: 1m
+        labels:
+          severity: critical
+          risk: R06
+        annotations:
+          summary: "Force brute détectée sur InvoicePay"
+          description: "Plus de 10 échecs de connexion en 5 minutes. IP ou compte ciblé."
+
+      # Alerte R06 — Connexions suspectes cumulées
+      - alert: SuspiciousLoginsHigh
+        expr: increase(invoicepay_suspicious_logins_total[10m]) > 3
+        for: 2m
+        labels:
+          severity: warning
+          risk: R06
+        annotations:
+          summary: "Activité de connexion suspecte"
+          description: "Plusieurs connexions suspectes détectées. Vérifier le journal."
+
+      # Alerte R04 — Taux d'erreur 4xx élevé (tentatives IDOR, rejeu)
+      - alert: High4xxRate
+        expr: |
+          rate(http_requests_total{status=~"4.."}[5m]) /
+          rate(http_requests_total[5m]) > 0.2
+        for: 2m
+        labels:
+          severity: warning
+          risk: R04
+        annotations:
+          summary: "Taux d'erreurs 4xx anormalement élevé"
+          description: "Plus de 20% des requêtes retournent 4xx. Possible tentative d'énumération."
+
+      # Alerte R19 — API trop lente (possible DoS)
+      - alert: APILatencyHigh
+        expr: |
+          histogram_quantile(0.95,
+            rate(invoicepay_request_duration_seconds_bucket[5m])
+          ) > 2.0
+        for: 3m
+        labels:
+          severity: warning
+          risk: R15
+        annotations:
+          summary: "Latence API élevée (p95 > 2s)"
+          description: "Possible surcharge ou attaque DoS sur l'API."
+
+      # Alerte — Tokens MFA validés (activité normale, baseline)
+      - alert: NoSuccessfulLoginsIn1Hour
+        expr: increase(invoicepay_login_total{result="success"}[1h]) == 0
+        for: 60m
+        labels:
+          severity: info
+        annotations:
+          summary: "Aucune connexion réussie depuis 1 heure"
+          description: "Possible problème de disponibilité de l'API d'authentification."

@@ -1,0 +1,108 @@
+{
+  "title": "InvoicePay — Sécurité",
+  "uid": "invoicepay-security",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Connexions — Succès vs Échecs",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "rate(invoicepay_login_total{result='success'}[5m])",
+          "legendFormat": "Succès"
+        },
+        {
+          "expr": "rate(invoicepay_login_total{result='failure'}[5m])",
+          "legendFormat": "Échecs"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Connexions suspectes (force brute)",
+      "type": "stat",
+      "gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "expr": "invoicepay_suspicious_logins_total",
+          "legendFormat": "Total"
+        }
+      ],
+      "options": {
+        "colorMode": "background",
+        "thresholds": {
+          "steps": [
+            { "value": 0, "color": "green" },
+            { "value": 1, "color": "orange" },
+            { "value": 5, "color": "red" }
+          ]
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "MFA validations",
+      "type": "stat",
+      "gridPos": { "x": 18, "y": 0, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "expr": "invoicepay_mfa_events_total{event='validated'}",
+          "legendFormat": "MFA OK"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Latence API (p95)",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, rate(invoicepay_request_duration_seconds_bucket[5m]))",
+          "legendFormat": "p95 latence (s)"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Taux d'erreurs 4xx",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "rate(http_requests_total{status=~'4..'}[5m])",
+          "legendFormat": "4xx / s"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Échecs par raison",
+      "type": "piechart",
+      "gridPos": { "x": 0, "y": 16, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "invoicepay_login_failures_total",
+          "legendFormat": "{{reason}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Access tokens émis",
+      "type": "stat",
+      "gridPos": { "x": 12, "y": 16, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "expr": "invoicepay_token_issues_total",
+          "legendFormat": "Tokens"
+        }
+      ]
+    }
+  ]
+}

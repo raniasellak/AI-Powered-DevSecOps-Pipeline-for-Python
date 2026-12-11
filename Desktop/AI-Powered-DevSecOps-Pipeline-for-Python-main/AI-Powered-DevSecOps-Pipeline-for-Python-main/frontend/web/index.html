@@ -1,58 +1,116 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
   <base href="$FLUTTER_BASE_HREF">
-
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="InvoicePay — One Platform. Infinite Talents.">
 
-  <!--
-    Uncomment the tag below to lay the app out underneath the parts of the
-    screen that the device obstructs, such as a display cutout, the rounded
-    corners of the screen, or a home indicator.
-
-    Without it, the browser keeps the app clear of them, and `SafeArea` and
-    `MediaQuery.paddingOf` report no padding. With it, the app covers the whole
-    screen, and it is up to the app to keep its own content out of the way,
-    which is what `SafeArea` is for.
-  -->
-  <!-- <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"> -->
-
-  <!-- iOS meta tags & icons -->
+  <!-- PWA -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="invoicepay_app">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="InvoicePay">
+
+  <title>InvoicePay</title>
+  <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
-  <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
+  <!-- Inter font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
 
-  <title>invoicepay_app</title>
-  <link rel="manifest" href="manifest.json">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      font-family: 'Inter', sans-serif;
+      background: #ffffff;
+    }
+    /* Splash screen */
+    #splash {
+      position: fixed; inset: 0;
+      background: #ffffff;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      z-index: 9999;
+      transition: opacity .4s ease;
+    }
+    #splash.hide { opacity: 0; pointer-events: none; }
+    .splash-logo {
+      display: flex; align-items: center; gap: 12px; margin-bottom: 32px;
+    }
+    .splash-icon {
+      width: 52px; height: 52px; border-radius: 14px;
+      background: linear-gradient(135deg, #6C63FF, #3B82F6);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 8px 24px rgba(108,99,255,0.35);
+    }
+    .splash-icon svg { width: 28px; height: 28px; }
+    .splash-name {
+      font-size: 26px; font-weight: 900; letter-spacing: -0.5px;
+      background: linear-gradient(135deg, #6C63FF, #3B82F6);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .splash-tagline {
+      font-size: 13px; color: #8585A0; margin-bottom: 40px; font-weight: 500;
+    }
+    .splash-bar {
+      width: 180px; height: 3px; background: #E2E2EE; border-radius: 2px; overflow: hidden;
+    }
+    .splash-bar-fill {
+      height: 100%; width: 0%; border-radius: 2px;
+      background: linear-gradient(90deg, #6C63FF, #3B82F6);
+      animation: load 1.8s ease forwards;
+    }
+    @keyframes load {
+      0%  { width: 0% }
+      60% { width: 70% }
+      100%{ width: 100% }
+    }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
 
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+  <!-- Splash screen -->
+  <div id="splash">
+    <div class="splash-logo">
+      <div class="splash-icon">
+        <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="4" y="2" width="14" height="20" rx="2.5" fill="white" opacity=".95"/>
+          <rect x="4" y="2" width="14" height="8" rx="2.5" fill="rgba(255,255,255,0.3)"/>
+          <text x="11" y="10" text-anchor="middle" font-family="Inter,sans-serif" font-size="5" font-weight="900" fill="white">IP</text>
+          <rect x="6" y="13" width="6" height="1.5" rx=".75" fill="rgba(255,255,255,0.6)"/>
+          <rect x="6" y="16" width="9" height="1.5" rx=".75" fill="rgba(255,255,255,0.4)"/>
+          <rect x="6" y="19" width="7" height="1.5" rx=".75" fill="rgba(255,255,255,0.4)"/>
+          <circle cx="21" cy="21" r="5" fill="#03DAC6"/>
+          <path d="M18.5 21l2 2 3-3" stroke="white" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <span class="splash-name">InvoicePay</span>
+    </div>
+    <div class="splash-tagline">One Platform. Infinite Talents.</div>
+    <div class="splash-bar"><div class="splash-bar-fill"></div></div>
+  </div>
+
+  <script>
+    // Hide splash when Flutter is ready
+    window.addEventListener('flutter-first-frame', function() {
+      var splash = document.getElementById('splash');
+      if (splash) {
+        splash.classList.add('hide');
+        setTimeout(function() { splash.remove(); }, 500);
+      }
+    });
+    // Fallback: hide after 4s
+    setTimeout(function() {
+      var splash = document.getElementById('splash');
+      if (splash) { splash.classList.add('hide'); setTimeout(function(){ splash.remove(); }, 500); }
+    }, 4000);
+  </script>
+
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
