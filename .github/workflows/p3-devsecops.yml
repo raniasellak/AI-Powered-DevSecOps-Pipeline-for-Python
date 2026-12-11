@@ -28,9 +28,18 @@ jobs:
       - name: Install dependencies
         run: pip install -r backend/requirements.txt argon2-cffi PyJWT
 
+      # SCA (analyse des dépendances) : bloque la pipeline si une
+      # bibliothèque de backend/requirements.txt a une faille connue.
+      # Version figée pour un résultat reproductible.
+      - name: pip-audit (dépendances vulnérables)
+        run: |
+          pip install pip-audit==2.10.1
+          pip-audit -r backend/requirements.txt
+
       - name: Run backend tests (sécurité + utilitaires P3)
         env:
-          JWT_SECRET_KEY: test-secret-key-ci
+          # clé de test uniquement, >= 32 octets comme l'exige HMAC-SHA256
+          JWT_SECRET_KEY: test-secret-key-ci-not-for-production
           DATABASE_URL: sqlite:///./test.db
         run: pytest backend/tests -v
         working-directory: .
