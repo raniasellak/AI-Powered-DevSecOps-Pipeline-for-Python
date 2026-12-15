@@ -12,3 +12,6 @@ bandit==1.9.4
 
 # Sécurité - dépendances (SCA)
 pip-audit==2.10.1
+
+# Contrôles avant commit
+pre-commit==4.7.0

@@ -5,13 +5,14 @@ Couvre : token valide, token expiré, token falsifié, double vérification,
 """
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
 
-from backend.app.config import settings
 from backend.app.auth.email import create_email_verify_token, decode_email_verify_token
+from backend.app.config import settings
+
 from .conftest import PASSWORD
 
 
@@ -38,7 +39,7 @@ def _valid_token(user_id: uuid.UUID, email: str) -> str:
 
 
 def _expired_token(user_id: uuid.UUID, email: str) -> str:
-    past = datetime.now(timezone.utc) - timedelta(hours=2)
+    past = datetime.now(UTC) - timedelta(hours=2)
     payload = {
         "sub": str(user_id),
         "email": email,
@@ -71,7 +72,7 @@ def test_token_expire_refuse():
 
 
 def test_token_mauvais_type_refuse():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     token = jwt.encode(
         {"sub": str(uuid.uuid4()), "type": "access", "iat": now,
          "exp": now + timedelta(minutes=5)},

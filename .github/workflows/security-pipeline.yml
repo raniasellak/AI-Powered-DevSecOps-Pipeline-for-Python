@@ -63,12 +63,14 @@ jobs:
         run: mkdir -p reports
 
       - name: Bandit - Static Security Analysis
+        if: always()
         run: |
           python -m bandit -r backend \
             -f json \
             -o reports/bandit-report.json
 
-      # Mode rapport (non bloquant) jusqu'au sprint 3 : ajouter --error pour bloquer.
+      # Bloquant : --error fait échouer le job dès qu'une règle est déclenchée.
+      # Le rapport JSON est quand même publié dans les artefacts.
       - name: Semgrep - Static Security Analysis
         if: always()
         run: |
@@ -77,10 +79,12 @@ jobs:
             --config p/python \
             --config p/owasp-top-ten \
             --metrics off \
+            --error \
             --json --output reports/semgrep-report.json \
             backend
 
       - name: pip-audit - Dependency Vulnerability Scan
+        if: always()
         run: |
           python -m pip_audit -r requirements-dev.txt \
             -f json \
