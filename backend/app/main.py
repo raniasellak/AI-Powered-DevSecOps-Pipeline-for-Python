@@ -4,6 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from .auth import models as auth_models  # noqa: F401
 from .auth.router import router as auth_router
 from .organisations.router import router as org_router
+from .missions import models as mission_models  # noqa: F401  (P2)
+from .missions.router import router as missions_router
 from .database import Base, engine
 from .metrics import metrics_router, instrumentator
 
@@ -30,6 +32,7 @@ instrumentator.instrument(app).expose(app, include_in_schema=False)
 
 app.include_router(auth_router)
 app.include_router(org_router)
+app.include_router(missions_router)
 app.include_router(metrics_router)
 
 
