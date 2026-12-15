@@ -59,7 +59,7 @@ def create_temp_mfa_token(user_id: uuid.UUID) -> str:
     Ce jeton ne donne accès à rien — il sert uniquement à valider
     le second facteur sur /auth/mfa/validate.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {
         "sub": str(user_id),
         "type": "mfa_pending",
@@ -88,7 +88,7 @@ def decode_temp_mfa_token(token: str) -> dict:
 
 def create_password_reset_token(user_id: uuid.UUID, email: str) -> str:
     """JWT reset valable 30 minutes — usage unique."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {
         "sub": str(user_id),
         "email": email,

@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import smtplib
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
@@ -34,7 +34,7 @@ def create_email_verify_token(user_id: uuid.UUID, email: str) -> str:
     Contient l'email pour détecter un changement d'adresse entre l'émission
     et la vérification.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {
         "sub": str(user_id),
         "email": email,
@@ -218,7 +218,7 @@ def send_password_reset_email(user_id: uuid.UUID, email: str, token: str) -> Non
     reset_url = f"{settings.frontend_url}/reset-password?token={token}"
 
     if not settings.smtp_user:
-        logger.warning("[EMAIL - MODE DEV] Lien reset password pour %s : %s", email, reset_url)
+        logger.warning("[EMAIL - MODE DEV] SMTP non configuré, lien de réinitialisation non envoyé")
         print(f"\n[DEV] Lien reset password : {reset_url}\n")
         return
 
@@ -234,6 +234,6 @@ def send_password_reset_email(user_id: uuid.UUID, email: str, token: str) -> Non
                 [email],
                 msg.as_string(),
             )
-        logger.info("[EMAIL] Reset password envoyé à %s", email)
+        logger.info("[EMAIL] Lien de réinitialisation envoyé à %s", email)
     except smtplib.SMTPException as exc:
         logger.error("[EMAIL] Échec reset email à %s : %s", email, exc)

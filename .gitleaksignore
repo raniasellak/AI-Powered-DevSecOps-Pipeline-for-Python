@@ -1,0 +1,4 @@
+# Faux positif : mot de passe fictif d'un test (tests/test_brute_force.py, ligne 60).
+# Ne jamais ajouter ici un vrai secret : il doit être révoqué.
+060d2203a232ab3ad1205e540d87a4fde4f0a7fe:tests/test_brute_force.py:generic-api-key:60
+fee61ecd4619bd8ae95d6f009f9b339c4830d895:tests/test_brute_force.py:generic-api-key:60
