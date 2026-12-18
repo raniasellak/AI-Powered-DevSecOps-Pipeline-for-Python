@@ -1,0 +1,17 @@
+-r requirements.txt
+
+# Tests
+pytest==9.2.0
+httpx==0.29.0
+
+# Qualité de code
+ruff==0.17.6
+
+# Sécurité - SAST
+bandit==1.9.4
+
+# Sécurité - dépendances (SCA)
+pip-audit==2.10.1
+
+# Contrôles avant commit
+pre-commit==4.7.0

@@ -1,0 +1,187 @@
+# ============================================================
+# Pipeline DevSecOps IA — InvoicePay (P1)
+# Déclenché sur chaque push / PR vers main
+#
+# Étapes :
+#  1. Tests Pytest (64 tests)
+#  2. Bandit SAST
+#  3. Semgrep SAST
+#  4. pip-audit (CVE dépendances)
+#  5. LLM Analyzer (GPT-4o-mini ou fallback local)
+#  6. Résumé artifacts
+# ============================================================
+
+name: DevSecOps Pipeline — LLM Analyzer
+
+on:
+  push:
+    branches: [main, master, feature/**]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  # ── 1. Tests ───────────────────────────────────────────────────────────────
+  pytest:
+    name: "Tests (64 tests)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+
+      - name: Exécuter les tests
+        run: python -m pytest -v --tb=short
+        env:
+          JWT_SECRET_KEY: "cle-de-test-ci-uniquement"
+          DATABASE_URL: "sqlite:///./test_ci.db"
+
+  # ── 2. SAST + LLM Analysis ────────────────────────────────────────────────
+  security-scan:
+    name: "SAST + LLM Security Analysis"
+    runs-on: ubuntu-latest
+    needs: pytest
+    permissions:
+      contents: read
+      pull-requests: write   # Pour poster des commentaires PR
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer les dépendances
+        run: |
+          pip install -r requirements.txt
+          pip install bandit semgrep pip-audit
+
+      - name: Créer le dossier reports
+        run: mkdir -p reports
+
+      # ── Bandit SAST ────────────────────────────────────────────────────────
+      - name: "Bandit — Scan SAST Python"
+        run: |
+          bandit -r backend/ -f json -o reports/bandit.json \
+            --severity-level medium --confidence-level medium \
+            -x backend/tests/ || true
+          echo "✅ Bandit terminé"
+          # Afficher un résumé lisible
+          bandit -r backend/ -f text --severity-level medium || true
+
+      # ── Semgrep SAST ───────────────────────────────────────────────────────
+      - name: "Semgrep — Analyse statique avancée"
+        run: |
+          semgrep scan \
+            --config "p/python" \
+            --config "p/jwt" \
+            --config "p/secrets" \
+            --json -o reports/semgrep.json \
+            backend/ || true
+          echo "✅ Semgrep terminé"
+
+      # ── pip-audit CVE ──────────────────────────────────────────────────────
+      - name: "pip-audit — CVE dans les dépendances"
+        run: |
+          pip-audit --format json -o reports/pip-audit.json || true
+          pip-audit --format columns || true
+          echo "✅ pip-audit terminé"
+
+      # ── LLM Analyzer ──────────────────────────────────────────────────────
+      - name: "LLM Analyzer — Analyse IA des rapports"
+        run: |
+          python -m devsecops.llm_analyzer.analyzer \
+            --reports-dir reports/ \
+            --output reports/llm_analysis.json \
+            --model gpt-4o-mini
+        env:
+          JWT_SECRET_KEY: "cle-de-test-ci"
+          DATABASE_URL: "sqlite:///./test_ci.db"
+          # La clé OpenAI est optionnelle — mode fallback si absente
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
+      # ── Lire et afficher le rapport LLM ───────────────────────────────────
+      - name: "Afficher le rapport LLM"
+        run: |
+          echo "========================================"
+          echo "        RAPPORT LLM DEVSECOPS          "
+          echo "========================================"
+          python -c "
+          import json
+          with open('reports/llm_analysis.json') as f:
+              r = json.load(f)
+          print(f'Risque global    : {r[\"global_risk\"]}')
+          print(f'Résumé           : {r[\"summary\"]}')
+          print(f'Bloquer déploiement : {r[\"block_deployment\"]}')
+          print(f'Total findings   : {r[\"meta\"][\"total_findings\"]}')
+          print(f'Modèle utilisé   : {r[\"meta\"][\"model\"]}')
+          print()
+          print('--- Findings prioritaires ---')
+          for f in r.get('findings', [])[:5]:
+              print(f'  [{f[\"severity\"]}] {f[\"tool\"]} — {f[\"title\"]}')
+              print(f'       Fichier: {f[\"file\"]}:{f[\"line\"]}')
+          "
+
+      # ── Commenter la PR avec le rapport ───────────────────────────────────
+      - name: "Poster le rapport sur la PR"
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const report = JSON.parse(fs.readFileSync('reports/llm_analysis.json', 'utf8'));
+            
+            const riskEmoji = {
+              'CRITICAL': '🔴', 'HIGH': '🟠', 'MEDIUM': '🟡', 'LOW': '🟢'
+            }[report.global_risk] || '⚪';
+            
+            const body = `## ${riskEmoji} Rapport DevSecOps IA — InvoicePay
+
+**Risque global : ${report.global_risk}** | Modèle : \`${report.meta.model}\`
+
+${report.summary}
+
+${report.block_deployment ? '❌ **Déploiement bloqué** — Vulnérabilités critiques détectées.' : '✅ **Déploiement autorisé**'}
+
+<details>
+<summary>📋 Détail des findings (${report.meta.total_findings} au total)</summary>
+
+${report.pr_comment}
+
+</details>
+
+> Généré par LLM Analyzer P1 — ${report.meta.analyzed_at}`;
+            
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: body
+            });
+
+      # ── Upload artifacts ───────────────────────────────────────────────────
+      - name: "Upload rapports de sécurité"
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-reports-${{ github.sha }}
+          path: reports/
+          retention-days: 30
+
+      # ── Bloquer si HIGH ────────────────────────────────────────────────────
+      - name: "Vérifier le seuil de déploiement"
+        run: |
+          python -c "
+          import json, sys
+          with open('reports/llm_analysis.json') as f:
+              r = json.load(f)
+          if r.get('block_deployment'):
+              print(f'❌ Déploiement bloqué : {r[\"global_risk\"]}')
+              sys.exit(1)
+          print(f'✅ Déploiement autorisé : {r[\"global_risk\"]}')
+          "
