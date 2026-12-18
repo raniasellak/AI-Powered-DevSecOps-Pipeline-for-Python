@@ -5,17 +5,16 @@ Fonctionnement :
   1. Charge tous les rapports JSON produits par les outils (Bandit, Semgrep,
      pip-audit, Gitleaks, ZAP) via parser.py.
   2. Construit un prompt structuré avec les findings.
-  3. Envoie au LLM (OpenAI gpt-4o-mini par défaut, ou mode local sans clé).
+  3. Envoie au LLM :
+       - Groq (llama-3.1-8b-instant) si GROQ_API_KEY est définie  [priorité 1]
+       - OpenAI (gpt-4o-mini)        si OPENAI_API_KEY est définie [priorité 2]
+       - Fallback local déterministe  si aucune clé                [priorité 3]
   4. Retourne un rapport priorisé JSON + résumé texte.
   5. En mode CI : écrit le rapport dans reports/llm_analysis.json et
      sort avec code 1 si des findings CRITIQUES/HIGH non traités existent.
 
 Usage CLI :
   python -m devsecops.llm_analyzer.analyzer --reports-dir reports/ --output reports/llm_analysis.json
-
-Usage dans la pipeline GitHub Actions :
-  - step: Analyse LLM
-    run: python -m devsecops.llm_analyzer.analyzer --reports-dir reports/
 """
 
 from __future__ import annotations
@@ -104,6 +103,27 @@ def _call_openai(findings: Findings, model: str, api_key: str) -> dict[str, Any]
     return json.loads(raw)
 
 
+def _call_groq(findings: Findings, api_key: str) -> dict[str, Any]:
+    """Appelle l'API Groq (gratuite) avec llama-3.1-8b-instant."""
+    try:
+        from groq import Groq
+    except ImportError:
+        raise RuntimeError("groq non installé : pip install groq")
+
+    client = Groq(api_key=api_key)
+    response = client.chat.completions.create(
+        model="llama-3.1-8b-instant",
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": _build_user_prompt(findings)},
+        ],
+        response_format={"type": "json_object"},
+        temperature=0.1,
+    )
+    raw = response.choices[0].message.content
+    return json.loads(raw)
+
+
 def _call_local_fallback(findings: Findings) -> dict[str, Any]:
     """
     Mode dégradé sans clé API : génère un rapport basique à partir des findings.
@@ -175,20 +195,28 @@ def analyze(
     """
     findings = load_all_reports(reports_dir)
 
-    resolved_key = api_key or os.environ.get("OPENAI_API_KEY", "")
+    groq_key   = api_key or os.environ.get("GROQ_API_KEY", "")
+    openai_key = os.environ.get("OPENAI_API_KEY", "")
 
-    if resolved_key:
-        result = _call_openai(findings, model=model, api_key=resolved_key)
+    if groq_key:
+        print("[LLM Analyzer] Utilisation de Groq (llama-3.1-8b-instant).", file=sys.stderr)
+        result = _call_groq(findings, api_key=groq_key)
+        model_used = "groq/llama-3.1-8b-instant"
+    elif openai_key:
+        print("[LLM Analyzer] Utilisation d'OpenAI.", file=sys.stderr)
+        result = _call_openai(findings, model=model, api_key=openai_key)
+        model_used = model
     else:
-        print("[LLM Analyzer] Pas de clé OpenAI — mode analyse locale.", file=sys.stderr)
+        print("[LLM Analyzer] Aucune clé API — mode analyse locale.", file=sys.stderr)
         result = _call_local_fallback(findings)
+        model_used = "local-fallback"
 
     # Métadonnées
     result["meta"] = {
         "analyzed_at": datetime.now(timezone.utc).isoformat(),
         "reports_dir": str(reports_dir),
         "total_findings": len(findings),
-        "model": model if resolved_key else "local-fallback",
+        "model": model_used,
     }
 
     if output_path:
