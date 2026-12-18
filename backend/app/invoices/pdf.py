@@ -13,7 +13,8 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm
 from reportlab.pdfgen import canvas
 
-from .models import Invoice, Mission
+from ..missions.models import Mission
+from .models import Invoice
 
 
 def generate_invoice_pdf(invoice: Invoice, mission: Mission) -> bytes:
@@ -22,7 +23,7 @@ def generate_invoice_pdf(invoice: Invoice, mission: Mission) -> bytes:
     """
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=A4, invariant=1)
-    width, height = A4
+    _, height = A4
 
     # En-tête
     c.setFont("Helvetica-Bold", 18)

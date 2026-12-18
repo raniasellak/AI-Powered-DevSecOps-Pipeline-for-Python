@@ -9,14 +9,21 @@ import hashlib
 import hmac
 import secrets
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from .models import AuditLog, BlockchainProof, Invoice, Mission
+from ..missions.models import Mission
+from .models import AuditLog, BlockchainProof, Invoice
 from .pdf import generate_invoice_pdf
-from .utils import GENESIS_HASH, compute_audit_hash, hash_token, sha256_bytes, verify_chain
+from .utils import (
+    GENESIS_HASH,
+    compute_audit_hash,
+    hash_token,
+    sha256_bytes,
+    verify_chain,
+)
 
 # Durée de validité du lien de paiement
 SIGNED_LINK_TTL_HOURS = 48
@@ -28,7 +35,7 @@ DEFAULT_TAX_RATE = 0.20
 # ---------------------------------------------------------------------------
 
 def _next_invoice_number(db: Session) -> str:
-    year = datetime.now(timezone.utc).year
+    year = datetime.now(UTC).year
     count = db.query(Invoice).filter(
         Invoice.number.like(f"INV-{year}-%")
     ).count()
@@ -97,7 +104,7 @@ def create_invoice_for_mission(mission_id: uuid.UUID, db: Session) -> Invoice:
         number=_next_invoice_number(db),
         amount=mission.amount,   # montant figé
         tax_rate=DEFAULT_TAX_RATE,
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
     )
     invoice.content_hash = compute_invoice_hash(invoice, mission)
     db.add(invoice)
@@ -173,7 +180,7 @@ def generate_pay_link(invoice_id: uuid.UUID, base_url: str, db: Session) -> dict
     if invoice.token_used:
         raise ValueError("Le lien de paiement a déjà été utilisé")
 
-    expires_at = datetime.now(timezone.utc) + timedelta(hours=SIGNED_LINK_TTL_HOURS)
+    expires_at = datetime.now(UTC) + timedelta(hours=SIGNED_LINK_TTL_HOURS)
     token = _build_pay_token(invoice.id, expires_at)
 
     invoice.signed_token = hash_token(token)
@@ -204,10 +211,10 @@ def consume_pay_link(token: str, db: Session) -> Invoice:
     if invoice.token_used:
         raise ValueError("Lien déjà utilisé")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     stored_expiry = invoice.token_expires_at
     if stored_expiry.tzinfo is None:  # SQLite relit les dates sans fuseau
-        stored_expiry = stored_expiry.replace(tzinfo=timezone.utc)
+        stored_expiry = stored_expiry.replace(tzinfo=UTC)
     if now.timestamp() >= expires_ts or now >= stored_expiry:
         raise ValueError("Lien expiré")
 
@@ -233,7 +240,7 @@ def anchor_to_blockchain(invoice: Invoice, db: Session) -> BlockchainProof:
         return existing
 
     # Sandbox : tx_hash = SHA-256(content_hash + timestamp)
-    raw = f"{invoice.content_hash}|{datetime.now(timezone.utc).isoformat()}"
+    raw = f"{invoice.content_hash}|{datetime.now(UTC).isoformat()}"
     tx_hash = hashlib.sha256(raw.encode()).hexdigest()
 
     proof = BlockchainProof(
@@ -272,7 +279,7 @@ def append_audit_entry(
         resource=resource,
         resource_id=resource_id,
         detail=detail,
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
         prev_hash=last.entry_hash if last else GENESIS_HASH,
     )
     entry.entry_hash = compute_audit_hash(entry.prev_hash, action, entry.hash_payload())
@@ -349,7 +356,7 @@ def mark_invoice_paid(invoice_id: uuid.UUID, db: Session) -> Invoice:
         raise ValueError("La mission doit être facturée avant d'être payée")
 
     mission.status = "paid"
-    mission.paid_at = datetime.now(timezone.utc)
+    mission.paid_at = datetime.now(UTC)
     append_audit_entry(
         mission.client_id,  # le payeur ; le webhook n'a pas d'utilisateur connecté
         "invoice.paid",

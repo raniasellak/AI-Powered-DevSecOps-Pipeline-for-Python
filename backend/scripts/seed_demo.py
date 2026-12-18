@@ -10,17 +10,19 @@ import os
 
 os.environ.setdefault("JWT_SECRET_KEY", "seed-only-not-a-real-secret-0123456789")
 
-from app.auth.models import User  # noqa: E402
-from app.auth.security import hash_password  # noqa: E402
-from app.database import Base, SessionLocal, engine  # noqa: E402
-from app.invoices.models import Mission  # noqa: E402
-from app.invoices.service import (  # noqa: E402
+from app.auth.models import User
+from app.auth.security import hash_password
+from app.database import Base, SessionLocal, engine
+from app.invoices.service import (
     anchor_to_blockchain,
     create_invoice_for_mission,
     generate_pay_link,
     log_action,
     mark_invoice_paid,
 )
+from app.missions import models as _mission_models  # noqa: F401 (tables de P2)
+from app.missions.models import Mission
+from app.organizations import models as _org_models  # noqa: F401
 
 
 def main() -> None:

@@ -1,31 +1,17 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text, Uuid, event
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..database import Base
 
+# La table « missions » est définie une seule fois, dans le module de P2
+# (app/missions/models.py) : P3 l'importe au lieu de la redéfinir.
+
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-class Mission(Base):
-    __tablename__ = "missions"
-
-    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    title: Mapped[str] = mapped_column(String(255))
-    description: Mapped[str] = mapped_column(Text, nullable=True)
-    # montant figé à la création — ne peut plus changer
-    amount: Mapped[float] = mapped_column(Numeric(10, 2))
-    freelance_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
-    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
-    # pending | delivered | confirmed | invoiced | paid
-    status: Mapped[str] = mapped_column(String(30), default="pending")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
-    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    return datetime.now(UTC)
 
 
 class Invoice(Base):
@@ -73,7 +59,7 @@ class AuditLog(Base):
         """Champs couverts par entry_hash (date ramenée en UTC sans fuseau)."""
         created = self.created_at
         if created.tzinfo is not None:
-            created = created.astimezone(timezone.utc).replace(tzinfo=None)
+            created = created.astimezone(UTC).replace(tzinfo=None)
         return {
             "seq": self.seq,
             "actor_id": str(self.actor_id),

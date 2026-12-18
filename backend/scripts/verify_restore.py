@@ -17,13 +17,14 @@ import sys
 
 os.environ.setdefault("JWT_SECRET_KEY", "verify-only-not-a-real-secret-0123456789")
 
-from sqlalchemy import create_engine, select  # noqa: E402
-from sqlalchemy.orm import sessionmaker  # noqa: E402
-
-from app.auth import models as _auth_models  # noqa: E402,F401
-from app.database import Base  # noqa: E402
-from app.invoices.models import Invoice  # noqa: E402
-from app.invoices.service import verify_audit_chain, verify_invoice_integrity  # noqa: E402
+from app.auth import models as _auth_models  # noqa: F401
+from app.database import Base
+from app.invoices.models import Invoice
+from app.invoices.service import verify_audit_chain, verify_invoice_integrity
+from app.missions import models as _mission_models  # noqa: F401 (tables de P2)
+from app.organizations import models as _org_models  # noqa: F401
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
 
 
 def table_fingerprints(engine) -> dict[str, tuple[int, str]]:
