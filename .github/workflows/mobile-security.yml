@@ -77,7 +77,8 @@ jobs:
             name=$(sed -n 's/^name:[[:space:]]*\([A-Za-z0-9_]*\).*/\1/p' pubspec.yaml)
             flutter create --platforms=android --org ma.invoicepay --project-name "$name" .
           fi
-          gradle=$(ls android/app/build.gradle.kts android/app/build.gradle 2>/dev/null | head -1)
+          gradle=android/app/build.gradle.kts
+          [ -f "$gradle" ] || gradle=android/app/build.gradle
           sed -i -E \
             -e "s/^([[:space:]]*minSdk[[:space:]]*=[[:space:]]*).*/\1$ANDROID_MIN_SDK/" \
             -e "s/^([[:space:]]*minSdkVersion[[:space:]]+).*/\1$ANDROID_MIN_SDK/" \
