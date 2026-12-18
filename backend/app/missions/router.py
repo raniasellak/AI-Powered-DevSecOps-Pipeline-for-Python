@@ -19,13 +19,13 @@ from sqlalchemy.orm import Session
 from ..auth.deps import get_current_user, require_roles
 from ..auth.models import User
 from ..database import get_db
-from ..organizations.deps import (
+from ..organisations.deps import (
     get_membership,
     not_found,
     require_org_role,
-    user_organization_ids,
+    user_organisation_ids as user_organization_ids,
 )
-from ..organizations.models import FINANCE, RECRUITER_ROLES
+from ..organisations.deps import FINANCE, RECRUITER_ROLES
 from . import models, schemas
 
 router = APIRouter(tags=["missions"])
@@ -115,19 +115,19 @@ def list_published_offers(
 
 
 @router.get(
-    "/organizations/{organization_id}/offers", response_model=list[schemas.OfferRead]
+    "/organisations/{organisation_id}/offers", response_model=list[schemas.OfferRead]
 )
-def list_organization_offers(
-    organization_id: uuid.UUID,
+def list_organisation_offers(
+    organisation_id: uuid.UUID,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    if get_membership(db, user.id, organization_id) is None:
+    if get_membership(db, user.id, organisation_id) is None:
         raise not_found()
     return list(
         db.scalars(
             select(models.Offer)
-            .where(models.Offer.organization_id == organization_id)
+            .where(models.Offer.organization_id == organisation_id)
             .order_by(models.Offer.created_at.desc())
         )
     )

@@ -55,7 +55,7 @@ class Offer(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     organization_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("organizations.id"), index=True
+        ForeignKey("organisations.id"), index=True
     )
     created_by_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     title: Mapped[str] = mapped_column(String(200))
@@ -103,7 +103,7 @@ class Mission(Base):
     # Membre de l'entreprise qui a accepte la candidature
     client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
     organization_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("organizations.id"), index=True, nullable=True
+        ForeignKey("organisations.id"), index=True, nullable=True
     )
     offer_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("offers.id"), unique=True, nullable=True

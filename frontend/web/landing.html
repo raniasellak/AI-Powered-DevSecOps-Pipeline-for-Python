@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>InvoicePay — One Platform. Infinite Talents.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* ═══════════════════════════════════════════════
+   DESIGN TOKENS
+═══════════════════════════════════════════════ */
+:root {
+  --primary:    #6C63FF;
+  --primary-dk: #5A52E0;
+  --secondary:  #FF6B35;
+  --teal:       #03DAC6;
+  --bg:         #FAFAFA;
+  --bg-white:   #FFFFFF;
+  --bg-dark:    #0F0E17;
+  --bg-card:    #F5F5F7;
+  --text:       #111118;
+  --text-mid:   #3D3D4E;
+  --text-muted: #7A7A8C;
+  --border:     #E5E5EC;
+  --shadow-sm:  0 2px 8px rgba(0,0,0,.06);
+  --shadow-md:  0 8px 32px rgba(0,0,0,.10);
+  --shadow-lg:  0 20px 60px rgba(0,0,0,.14);
+  --radius-sm:  8px;
+  --radius-md:  14px;
+  --radius-lg:  22px;
+  --radius-xl:  32px;
+  --font:       'Inter', system-ui, sans-serif;
+}
+
+/* ═══════════════════════════════════════════════
+   RESET & BASE
+═══════════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; font-size: 16px; }
+body { font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.6; overflow-x: hidden; }
+img { display: block; max-width: 100%; }
+a { text-decoration: none; color: inherit; }
+button { cursor: pointer; font-family: var(--font); border: none; outline: none; }
+ul { list-style: none; }
+
+/* ═══════════════════════════════════════════════
+   UTILITIES
+═══════════════════════════════════════════════ */
+.container { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+.btn-primary {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--primary); color: #fff;
+  padding: 11px 22px; border-radius: 50px;
+  font-weight: 600; font-size: 14px;
+  transition: all .2s; white-space: nowrap;
+}
+.btn-primary:hover { background: var(--primary-dk); transform: translateY(-1px); box-shadow: 0 6px 20px rgba(108,99,255,.35); }
+.btn-outline {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: transparent; color: var(--text);
+  padding: 10px 22px; border-radius: 50px;
+  font-weight: 600; font-size: 14px; border: 1.5px solid var(--border);
+  transition: all .2s; white-space: nowrap;
+}
+.btn-outline:hover { border-color: var(--primary); color: var(--primary); transform: translateY(-1px); }
+.btn-dark {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--text); color: #fff;
+  padding: 13px 26px; border-radius: 50px;
+  font-weight: 600; font-size: 15px;
+  transition: all .2s;
+}
+.btn-dark:hover { background: #2a2a3a; transform: translateY(-1px); box-shadow: var(--shadow-md); }
+.btn-ghost {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: rgba(255,255,255,.12); color: #fff;
+  padding: 13px 26px; border-radius: 50px;
+  font-weight: 600; font-size: 15px; border: 1.5px solid rgba(255,255,255,.25);
+  transition: all .2s; backdrop-filter: blur(8px);
+}
+.btn-ghost:hover { background: rgba(255,255,255,.2); transform: translateY(-1px); }
+.section-label {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--text-muted); margin-bottom: 10px;
+}
+.fade-up { opacity: 0; transform: translateY(28px); transition: opacity .6s ease, transform .6s ease; }
+.fade-up.visible { opacity: 1; transform: translateY(0); }
+
+/* ═══════════════════════════════════════════════
+   NAVBAR
+═══════════════════════════════════════════════ */
+.navbar {
+  position: sticky; top: 0; z-index: 100;
+  background: rgba(250,250,250,.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border);
+  transition: box-shadow .3s;
+}
+.navbar.scrolled { box-shadow: var(--shadow-sm); }
+.nav-inner {
+  display: flex; align-items: center; gap: 0;
+  height: 64px;
+}
+.nav-logo {
+  display: flex; align-items: center; gap: 9px;
+  font-weight: 800; font-size: 18px;
+  color: var(--text); flex-shrink: 0; margin-right: 36px;
+}
+.nav-logo svg { flex-shrink: 0; }
+.nav-links {
+  display: flex; align-items: center; gap: 2px;
+  flex: 1;
+}
+.nav-links a {
+  font-size: 13.5px; font-weight: 500; color: var(--text-mid);
+  padding: 7px 12px; border-radius: var(--radius-sm);
+  transition: all .15s; white-space: nowrap;
+}
+.nav-links a:hover, .nav-links a.active { color: var(--primary); background: rgba(108,99,255,.07); }
+.nav-links .has-dropdown { position: relative; }
+.nav-links .has-dropdown > a::after { content: ' ▾'; font-size: 10px; }
+.nav-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.nav-right .btn-login {
+  font-size: 13.5px; font-weight: 600; color: var(--text-mid);
+  padding: 7px 14px; border-radius: 50px;
+  transition: color .15s;
+}
+.nav-right .btn-login:hover { color: var(--primary); }
+.nav-right .hire-link, .nav-right .work-link {
+  font-size: 12px; font-weight: 600; color: var(--text-muted);
+  padding: 5px 10px; border-radius: 50px;
+  transition: color .15s; white-space: nowrap;
+}
+.nav-right .hire-link:hover, .nav-right .work-link:hover { color: var(--primary); }
+.nav-divider { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+.nav-hamburger { display: none; flex-direction: column; gap: 5px; padding: 8px; cursor: pointer; }
+.nav-hamburger span { display: block; width: 22px; height: 2px; background: var(--text); border-radius: 2px; transition: all .3s; }
+.mobile-menu {
+  display: none; position: fixed; top: 64px; left: 0; right: 0; bottom: 0;
+  background: var(--bg-white); z-index: 99; padding: 24px;
+  overflow-y: auto;
+}
+.mobile-menu.open { display: block; }
+.mobile-menu a {
+  display: block; padding: 14px 0; border-bottom: 1px solid var(--border);
+  font-weight: 500; color: var(--text-mid); font-size: 15px;
+}
+.mobile-menu a:hover { color: var(--primary); }
+.mobile-menu .mobile-btns { margin-top: 24px; display: flex; flex-direction: column; gap: 12px; }
+
+/* ═══════════════════════════════════════════════
+   HERO
+═══════════════════════════════════════════════ */
+.hero {
+  background: var(--bg-white);
+  padding: 70px 0 0;
+  overflow: hidden;
+  min-height: 580px;
+}
+.hero-inner {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 48px;
+  align-items: flex-start;
+  min-height: 520px;
+}
+.hero-left { padding-bottom: 48px; padding-top: 8px; }
+.hero-badge {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: rgba(255,107,53,.1); color: var(--secondary);
+  font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  padding: 6px 12px; border-radius: 50px; margin-bottom: 24px;
+  border: 1px solid rgba(255,107,53,.2);
+}
+.hero-badge::before { content: '✦'; font-size: 10px; }
+.hero-h1 {
+  font-size: clamp(38px, 4.5vw, 58px);
+  font-weight: 900; line-height: 1.08;
+  letter-spacing: -.025em;
+  color: var(--text);
+  margin-bottom: 20px;
+}
+.hero-h1 .accent {
+  background: linear-gradient(135deg, var(--primary), var(--secondary));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.hero-desc {
+  font-size: 16px; color: var(--text-muted); line-height: 1.65;
+  max-width: 460px; margin-bottom: 32px;
+}
+
+/* Search bar */
+.hero-search {
+  display: flex; align-items: center;
+  background: var(--bg-white); border: 1.5px solid var(--border);
+  border-radius: 50px; padding: 6px 6px 6px 18px;
+  gap: 0; margin-bottom: 14px;
+  box-shadow: var(--shadow-sm);
+  max-width: 500px;
+}
+.hero-search .search-icon { color: var(--text-muted); font-size: 15px; margin-right: 8px; flex-shrink: 0; }
+.hero-search input {
+  flex: 1; border: none; outline: none; font-family: var(--font);
+  font-size: 14px; color: var(--text); background: transparent;
+  min-width: 0;
+}
+.hero-search input::placeholder { color: var(--text-muted); }
+.hero-search .search-divider { width: 1px; height: 24px; background: var(--border); margin: 0 10px; flex-shrink: 0; }
+.hero-search select {
+  border: none; outline: none; background: transparent; font-family: var(--font);
+  font-size: 13px; color: var(--text-mid); font-weight: 500; cursor: pointer;
+  padding-right: 8px; flex-shrink: 0;
+}
+.hero-search .btn-search {
+  background: var(--primary); color: #fff;
+  padding: 10px 20px; border-radius: 50px;
+  font-weight: 700; font-size: 13.5px;
+  transition: all .2s; flex-shrink: 0; border: none; cursor: pointer;
+}
+.hero-search .btn-search:hover { background: var(--primary-dk); }
+.hero-popular {
+  font-size: 12px; color: var(--text-muted); margin-bottom: 28px;
+}
+.hero-popular span { font-weight: 600; color: var(--text-mid); }
+.hero-popular a {
+  color: var(--text-muted); font-size: 12px; font-weight: 500;
+  transition: color .15s;
+}
+.hero-popular a:hover { color: var(--primary); }
+.hero-ctas { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.btn-watch {
+  display: inline-flex; align-items: center; gap: 8px;
+  color: var(--text-mid); font-weight: 600; font-size: 14px;
+  padding: 10px 18px; border-radius: 50px; border: 1.5px solid var(--border);
+  transition: all .2s;
+}
+.btn-watch:hover { border-color: var(--text); color: var(--text); }
+.btn-watch .play-icon {
+  width: 28px; height: 28px; background: var(--text);
+  border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.btn-watch .play-icon::after { content: ''; border-left: 8px solid #fff; border-top: 5px solid transparent; border-bottom: 5px solid transparent; margin-left: 2px; }
+
+/* ── Portrait Panels ── */
+.hero-right {
+  position: relative;
+  height: 540px;
+  overflow: visible;
+}
+.portrait-composition {
+  position: absolute; top: -20px; right: -24px;
+  display: flex; align-items: flex-end; gap: 10px;
+  height: 580px;
+}
+.panel {
+  position: relative; border-radius: 18px;
+  overflow: hidden; flex-shrink: 0;
+  box-shadow: 0 12px 40px rgba(0,0,0,.18);
+  transition: transform .4s ease;
+}
+.panel:hover { transform: translateY(-8px) scale(1.02); z-index: 2; }
+.panel img {
+  width: 100%; height: 100%; object-fit: cover; object-position: center top;
+  display: block;
+}
+.panel-label {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  padding: 28px 14px 14px;
+  background: linear-gradient(to top, rgba(0,0,0,.75) 0%, transparent 100%);
+}
+.panel-label .badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: rgba(255,255,255,.95); color: var(--text);
+  font-size: 10.5px; font-weight: 700; padding: 4px 10px;
+  border-radius: 50px; margin-bottom: 6px;
+}
+.panel-label .badge .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.panel-label .pname { font-size: 11px; color: rgba(255,255,255,.85); font-weight: 500; }
+/* floating UI badges */
+.float-badge {
+  position: absolute;
+  background: white; border-radius: 10px;
+  padding: 7px 11px; display: flex; align-items: center; gap: 7px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.14);
+  font-size: 11px; font-weight: 600; color: var(--text);
+  white-space: nowrap; z-index: 5;
+}
+.float-badge .fb-icon { width: 24px; height: 24px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
+
+/* Panel sizing */
+.panel-1 { width: 148px; height: 420px; }
+.panel-2 { width: 170px; height: 490px; transform: translateY(-30px); }
+.panel-3 { width: 155px; height: 460px; transform: translateY(-10px); }
+.panel-4 { width: 162px; height: 500px; transform: translateY(-40px); }
+.panel-5 { width: 140px; height: 400px; }
+
+/* ═══════════════════════════════════════════════
+   SECTION — CATEGORIES
+═══════════════════════════════════════════════ */
+.section-categories {
+  background: var(--bg);
+  padding: 72px 0;
+  border-top: 1px solid var(--border);
+}
+.section-3col {
+  display: grid;
+  grid-template-columns: 320px 1fr 320px;
+  gap: 48px;
+  align-items: flex-start;
+}
+.section-3col > div:first-child { padding-right: 16px; }
+
+.section-title { font-size: 26px; font-weight: 800; letter-spacing: -.02em; margin-bottom: 6px; }
+.section-subtitle { font-size: 14px; color: var(--text-muted); margin-bottom: 20px; }
+.cat-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.cat-card {
+  display: flex; flex-direction: column; align-items: flex-start;
+  gap: 6px; padding: 14px;
+  background: var(--bg-white); border: 1.5px solid var(--border);
+  border-radius: var(--radius-md); cursor: pointer;
+  transition: all .2s;
+}
+.cat-card:hover { border-color: var(--primary); box-shadow: 0 4px 16px rgba(108,99,255,.12); transform: translateY(-2px); }
+.cat-card img { width: 52px; height: 42px; object-fit: cover; border-radius: 6px; }
+.cat-card span { font-size: 12px; font-weight: 600; color: var(--text-mid); }
+
+/* ── Freelancers middle ── */
+.freelancers-col { }
+.filter-tabs { display: flex; gap: 6px; margin-bottom: 18px; flex-wrap: wrap; }
+.tab {
+  padding: 6px 14px; border-radius: 50px; font-size: 12.5px; font-weight: 600;
+  border: 1.5px solid var(--border); color: var(--text-mid);
+  cursor: pointer; transition: all .15s; background: var(--bg-white);
+}
+.tab.active, .tab:hover { background: var(--text); color: #fff; border-color: var(--text); }
+.freelancer-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.fl-card {
+  background: var(--bg-white); border: 1.5px solid var(--border);
+  border-radius: var(--radius-md); padding: 16px;
+  transition: all .25s; cursor: pointer;
+}
+.fl-card:hover { box-shadow: var(--shadow-md); transform: translateY(-3px); border-color: rgba(108,99,255,.3); }
+.fl-card-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.fl-avatar {
+  width: 44px; height: 44px; border-radius: 50%;
+  object-fit: cover; object-position: center top;
+  flex-shrink: 0; border: 2px solid var(--border);
+}
+.fl-name { font-size: 13px; font-weight: 700; color: var(--text); line-height: 1.2; }
+.fl-title { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+.fl-stars { display: flex; align-items: center; gap: 3px; font-size: 11.5px; color: var(--text-mid); font-weight: 600; }
+.fl-stars .star { color: #F59E0B; font-size: 12px; }
+.fl-rate { font-size: 12px; font-weight: 700; color: var(--text); }
+.fl-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+
+/* ── How it works right ── */
+.hiw-col { }
+.hiw-steps { display: flex; flex-direction: column; gap: 0; margin-top: 16px; }
+.hiw-step { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.hiw-step:last-child { border-bottom: none; }
+.hiw-num {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--primary); color: #fff;
+  font-size: 12px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; margin-top: 2px;
+}
+.hiw-step h4 { font-size: 13.5px; font-weight: 700; margin-bottom: 3px; }
+.hiw-step p { font-size: 12px; color: var(--text-muted); line-height: 1.5; }
+
+/* CTA card */
+.cta-card {
+  margin-top: 20px;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, var(--primary-dk) 100%);
+  border-radius: var(--radius-lg); padding: 24px;
+  color: #fff;
+}
+.cta-card h3 { font-size: 16px; font-weight: 800; margin-bottom: 8px; line-height: 1.3; }
+.cta-card p { font-size: 12px; color: rgba(255,255,255,.65); margin-bottom: 18px; line-height: 1.5; }
+.cta-card-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-hire {
+  padding: 10px 18px; background: var(--secondary); color: #fff;
+  border-radius: 50px; font-weight: 700; font-size: 12px; cursor: pointer; border: none;
+  transition: all .2s; white-space: nowrap;
+}
+.btn-hire:hover { background: #e55a28; transform: translateY(-1px); }
+.btn-join {
+  padding: 10px 18px; background: rgba(255,255,255,.12); color: #fff;
+  border-radius: 50px; font-weight: 700; font-size: 12px; cursor: pointer;
+  border: 1.5px solid rgba(255,255,255,.25); transition: all .2s; white-space: nowrap;
+}
+.btn-join:hover { background: rgba(255,255,255,.2); }
+.cta-trust {
+  display: flex; align-items: center; gap: 7px;
+  margin-top: 14px; font-size: 10.5px; color: rgba(255,255,255,.45);
+}
+.cta-trust::before { content: '🔒'; font-size: 12px; }
+
+/* ═══════════════════════════════════════════════
+   STATS SECTION
+═══════════════════════════════════════════════ */
+.section-stats {
+  background: var(--bg-white); border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border); padding: 48px 0;
+}
+.stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+.stat-item {
+  text-align: center; padding: 0 24px;
+  border-right: 1px solid var(--border);
+}
+.stat-item:last-child { border-right: none; }
+.stat-num { font-size: 36px; font-weight: 900; color: var(--text); letter-spacing: -.02em; }
+.stat-num .plus { color: var(--primary); }
+.stat-label { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+
+/* ═══════════════════════════════════════════════
+   FOOTER
+═══════════════════════════════════════════════ */
+footer {
+  background: #0F0E17; color: rgba(255,255,255,.75);
+  padding: 64px 0 0;
+}
+.footer-grid {
+  display: grid; grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: 40px; margin-bottom: 48px;
+}
+.footer-brand .logo { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; }
+.footer-brand .logo-text { font-size: 18px; font-weight: 800; color: #fff; }
+.footer-brand p { font-size: 13px; line-height: 1.65; color: rgba(255,255,255,.5); max-width: 260px; margin-bottom: 20px; }
+.social-links { display: flex; gap: 10px; }
+.social-links a {
+  width: 36px; height: 36px; border-radius: 10px;
+  background: rgba(255,255,255,.08);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; color: rgba(255,255,255,.6);
+  transition: all .2s; border: 1px solid rgba(255,255,255,.1);
+}
+.social-links a:hover { background: var(--primary); color: #fff; border-color: var(--primary); }
+.footer-col h4 { font-size: 13px; font-weight: 700; color: #fff; margin-bottom: 16px; letter-spacing: .02em; }
+.footer-col ul li { margin-bottom: 10px; }
+.footer-col ul li a { font-size: 13px; color: rgba(255,255,255,.5); transition: color .15s; }
+.footer-col ul li a:hover { color: #fff; }
+.footer-bottom {
+  border-top: 1px solid rgba(255,255,255,.08);
+  padding: 20px 0; display: flex; align-items: center; justify-content: space-between;
+}
+.footer-bottom p { font-size: 12px; color: rgba(255,255,255,.35); }
+.footer-bottom a { color: rgba(255,255,255,.5); font-size: 12px; transition: color .15s; }
+.footer-bottom a:hover { color: rgba(255,255,255,.8); }
+.footer-bottom .heart { color: #FF6584; }
+
+/* ═══════════════════════════════════════════════
+   RESPONSIVE
+═══════════════════════════════════════════════ */
+@media (max-width: 1024px) {
+  .section-3col { grid-template-columns: 1fr; }
+  .hero-inner { grid-template-columns: 1fr; }
+  .hero-right { display: none; }
+  .footer-grid { grid-template-columns: 1fr 1fr; gap: 32px; }
+}
+@media (max-width: 768px) {
+  .nav-links, .nav-right .hire-link, .nav-right .work-link, .nav-divider { display: none; }
+  .nav-hamburger { display: flex; }
+  .hero { padding: 48px 0 0; }
+  .hero-h1 { font-size: 36px; }
+  .hero-search { flex-wrap: wrap; border-radius: var(--radius-md); padding: 12px; gap: 8px; }
+  .hero-search .search-divider { display: none; }
+  .hero-search select { display: none; }
+  .hero-search .btn-search { width: 100%; justify-content: center; }
+  .cat-grid { grid-template-columns: 1fr 1fr; }
+  .freelancer-cards { grid-template-columns: 1fr; }
+  .stats-grid { grid-template-columns: 1fr 1fr; gap: 24px; }
+  .stat-item { border-right: none; border-bottom: 1px solid var(--border); padding-bottom: 24px; }
+  .footer-grid { grid-template-columns: 1fr; }
+  .footer-bottom { flex-direction: column; gap: 8px; text-align: center; }
+  .cta-card-btns { flex-direction: column; }
+}
+@media (max-width: 480px) {
+  .hero-ctas { flex-direction: column; align-items: flex-start; }
+  .stats-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════
+     NAVBAR
+═══════════════════════════════════════════════ -->
+<nav class="navbar" id="navbar">
+  <div class="container">
+    <div class="nav-inner">
+
+      <!-- Logo -->
+      <a href="landing.html" class="nav-logo">
+        <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+          <rect width="32" height="32" rx="8" fill="url(#lg1)"/>
+          <rect x="8" y="6" width="16" height="20" rx="3" fill="white" opacity=".95"/>
+          <rect x="8" y="6" width="16" height="8" rx="3" fill="#6C63FF" opacity=".9"/>
+          <rect x="8" y="11" width="16" height="3" fill="#6C63FF" opacity=".9"/>
+          <text x="16" y="13" text-anchor="middle" font-family="Inter,sans-serif" font-size="5.5" font-weight="900" fill="white">IP</text>
+          <rect x="11" y="18" width="7" height="1.5" rx=".75" fill="#6C63FF" opacity=".6"/>
+          <rect x="11" y="21" width="10" height="1.5" rx=".75" fill="#94A3B8" opacity=".5"/>
+          <rect x="11" y="24" width="8" height="1.5" rx=".75" fill="#94A3B8" opacity=".5"/>
+          <circle cx="23" cy="22" r="4" fill="#03DAC6"/>
+          <path d="M21 22l1.5 1.5 2.5-2.5" stroke="white" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <defs><linearGradient id="lg1" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse"><stop stop-color="#6C63FF"/><stop offset="1" stop-color="#3B82F6"/></linearGradient></defs>
+        </svg>
+        InvoicePay
+      </a>
+
+      <!-- Desktop nav links -->
+      <div class="nav-links">
+        <a href="landing.html" class="active">Home</a>
+        <a href="#freelancers">Explore Freelancers</a>
+        <a href="#jobs">Find a Job</a>
+        <a href="#categories" class="has-dropdown">Categories</a>
+        <a href="#how-it-works">How It Works</a>
+      </div>
+
+      <!-- Right -->
+      <div class="nav-right">
+        <a href="http://localhost:3000" class="btn-login">Login</a>
+        <a href="http://localhost:3000" class="btn-primary">Get Started</a>
+        <div class="nav-divider"></div>
+        <a href="http://localhost:3000" class="hire-link">Hire Talent</a>
+        <a href="http://localhost:3000" class="work-link">Work as Freelancer</a>
+      </div>
+
+      <!-- Hamburger -->
+      <button class="nav-hamburger" id="hamburgerBtn" aria-label="Menu">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </div>
+</nav>
+
+<!-- Mobile menu -->
+<div class="mobile-menu" id="mobileMenu">
+  <a href="landing.html">Home</a>
+  <a href="#freelancers">Explore Freelancers</a>
+  <a href="#jobs">Find a Job</a>
+  <a href="#categories">Categories</a>
+  <a href="#how-it-works">How It Works</a>
+  <div class="mobile-btns">
+    <a href="http://localhost:3000" class="btn-primary" style="justify-content:center">Login</a>
+    <a href="http://localhost:3000" class="btn-dark" style="justify-content:center">Get Started</a>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     HERO
+═══════════════════════════════════════════════ -->
+<section class="hero">
+  <div class="container">
+    <div class="hero-inner">
+
+      <!-- Left -->
+      <div class="hero-left fade-up">
+        <div class="hero-badge">The All-in-One Freelance Platform</div>
+
+        <h1 class="hero-h1">
+          One Platform.<br>
+          <span class="accent">Infinite Talents.</span>
+        </h1>
+
+        <p class="hero-desc">
+          Discover exceptional professionals, explore opportunities, and manage
+          your freelance journey across every industry — all in one place.
+        </p>
+
+        <!-- Search bar -->
+        <div class="hero-search">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="searchInput" placeholder="What service are you looking for?">
+          <div class="search-divider"></div>
+          <select id="industrySelect">
+            <option value="">All Industries</option>
+            <option>Design &amp; Creative</option>
+            <option>Architecture</option>
+            <option>Technology</option>
+            <option>Writing</option>
+            <option>Business</option>
+            <option>Education</option>
+            <option>Photography</option>
+            <option>Finance</option>
+          </select>
+          <button class="btn-search" onclick="handleSearch()">Search Talent</button>
+        </div>
+
+        <p class="hero-popular">
+          <span>Popular:</span>&nbsp;
+          <a href="#">Photography</a> ·
+          <a href="#">Interior Design</a> ·
+          <a href="#">Brand Strategy</a> ·
+          <a href="#">Architecture</a> ·
+          <a href="#">Copywriting</a>
+        </p>
+
+        <div class="hero-ctas">
+          <a href="#freelancers" class="btn-dark">Explore Freelancers</a>
+          <a href="#how-it-works" class="btn-watch">
+            <span class="play-icon"></span>
+            Watch How It Works
+          </a>
+        </div>
+      </div>
+
+      <!-- Right — Editorial portrait composition -->
+      <div class="hero-right">
+        <div class="portrait-composition">
+
+          <!-- Floating UI badges -->
+          <div class="float-badge" style="top:40px; left:-20px;">
+            <div class="fb-icon" style="background:#EEF2FF;">🏆</div>
+            <div>
+              <div style="font-size:10px;color:#6B7280;font-weight:500">Verified Pro</div>
+              <div style="font-size:11px;color:#111">Architecture</div>
+            </div>
+          </div>
+
+          <div class="float-badge" style="top:170px; left:160px;">
+            <div class="fb-icon" style="background:#F0FDF4;">🔒</div>
+            <div style="font-size:11px;color:#111">Escrow Protected</div>
+          </div>
+
+          <div class="float-badge" style="top:60px; right:-10px;">
+            <div class="fb-icon" style="background:#ECFDF5;">💰</div>
+            <div>
+              <div style="font-size:10px;color:#6B7280;font-weight:500">Invoice Paid</div>
+              <div style="font-size:12px;font-weight:800;color:#059669">$2,850</div>
+            </div>
+          </div>
+
+          <!-- Panel 1 — Architect -->
+          <div class="panel panel-1" style="animation-delay:.1s">
+            <img
+              src="https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=300&h=500&fit=crop&crop=faces,top&q=80"
+              alt="Architect professional"
+              onerror="this.style.background='linear-gradient(135deg,#667eea,#764ba2)';this.removeAttribute('src')"
+            >
+            <div class="panel-label">
+              <div class="badge"><span class="dot" style="background:#10B981"></span>Available</div>
+              <div class="pname">Senior Architect</div>
+            </div>
+          </div>
+
+          <!-- Panel 2 — Photographer -->
+          <div class="panel panel-2" style="animation-delay:.2s">
+            <img
+              src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=300&h=550&fit=crop&crop=faces,top&q=80"
+              alt="Photographer professional"
+              onerror="this.style.background='linear-gradient(135deg,#f093fb,#f5576c)';this.removeAttribute('src')"
+            >
+            <div class="panel-label">
+              <div class="badge" style="background:rgba(255,107,53,.9);color:#fff;"><span class="dot" style="background:#fff"></span>$120/hr</div>
+              <div class="pname">Editorial Photographer</div>
+            </div>
+          </div>
+
+          <!-- Panel 3 — Fashion designer -->
+          <div class="panel panel-3" style="animation-delay:.3s">
+            <img
+              src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=300&h=500&fit=crop&crop=faces,top&q=80"
+              alt="Fashion designer professional"
+              onerror="this.style.background='linear-gradient(135deg,#4facfe,#00f2fe)';this.removeAttribute('src')"
+            >
+            <div class="panel-label">
+              <div class="badge"><span class="dot" style="background:#F59E0B"></span>Top Rated</div>
+              <div class="pname">Fashion Designer</div>
+            </div>
+          </div>
+
+          <!-- Panel 4 — Business consultant -->
+          <div class="panel panel-4" style="animation-delay:.4s">
+            <img
+              src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&h=550&fit=crop&crop=faces,top&q=80"
+              alt="Business consultant"
+              onerror="this.style.background='linear-gradient(135deg,#43e97b,#38f9d7)';this.removeAttribute('src')"
+            >
+            <div class="panel-label">
+              <div class="badge"><span class="dot" style="background:#6C63FF"></span>Pro Member</div>
+              <div class="pname">Business Consultant</div>
+            </div>
+          </div>
+
+          <!-- Panel 5 — Designer / writer -->
+          <div class="panel panel-5" style="animation-delay:.5s">
+            <img
+              src="https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?w=300&h=460&fit=crop&crop=faces,top&q=80"
+              alt="Designer and writer"
+              onerror="this.style.background='linear-gradient(135deg,#fa709a,#fee140)';this.removeAttribute('src')"
+            >
+            <div class="panel-label">
+              <div class="badge"><span class="dot" style="background:#03DAC6"></span>Design &amp; Art</div>
+              <div class="pname">UX/UI Designer</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════
+     STATS
+═══════════════════════════════════════════════ -->
+<section class="section-stats">
+  <div class="container">
+    <div class="stats-grid">
+      <div class="stat-item fade-up">
+        <div class="stat-num"><span class="counter" data-target="50000">0</span><span class="plus">+</span></div>
+        <div class="stat-label">Active Talents</div>
+      </div>
+      <div class="stat-item fade-up" style="transition-delay:.1s">
+        <div class="stat-num"><span class="counter" data-target="120">0</span><span class="plus">+</span></div>
+        <div class="stat-label">Countries</div>
+      </div>
+      <div class="stat-item fade-up" style="transition-delay:.2s">
+        <div class="stat-num"><span class="counter" data-target="1000000">0</span><span class="plus">+</span></div>
+        <div class="stat-label">Projects Completed</div>
+      </div>
+      <div class="stat-item fade-up" style="transition-delay:.3s">
+        <div class="stat-num"><span class="counter" data-target="98">0</span><span class="plus">%</span></div>
+        <div class="stat-label">Satisfaction Rate</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════
+     CATEGORIES + FREELANCERS + HOW IT WORKS
+═══════════════════════════════════════════════ -->
+<section class="section-categories" id="categories">
+  <div class="container">
+    <div class="section-3col">
+
+      <!-- ── Col 1: Categories ── -->
+      <div class="fade-up">
+        <div class="section-label">Explore Professional Categories</div>
+        <h2 class="section-title">Built for Every<br>Profession</h2>
+        <p class="section-subtitle">Hire specialized experts or find projects across diverse industries</p>
+        <div class="cat-grid">
+          <div class="cat-card" onclick="filterByCategory('Design')">
+            <img src="https://images.unsplash.com/photo-1561070791-2526d30994b5?w=120&h=80&fit=crop&q=80" alt="Design" onerror="this.style.display='none'">
+            <span>Design &amp; Art</span>
+          </div>
+          <div class="cat-card" onclick="filterByCategory('Photo')">
+            <img src="https://images.unsplash.com/photo-1452587925148-ce544e77e70d?w=120&h=80&fit=crop&q=80" alt="Photo" onerror="this.style.display='none'">
+            <span>Photo &amp; Video</span>
+          </div>
+          <div class="cat-card" onclick="filterByCategory('Architecture')">
+            <img src="https://images.unsplash.com/photo-1503387762-592deb58ef4e?w=120&h=80&fit=crop&q=80" alt="Architecture" onerror="this.style.display='none'">
+            <span>Architecture &amp; Interiors</span>
+          </div>
+          <div class="cat-card" onclick="filterByCategory('Writing')">
+            <img src="https://images.unsplash.com/photo-1455390582262-044cdead277a?w=120&h=80&fit=crop&q=80" alt="Writing" onerror="this.style.display='none'">
+            <span>Writing &amp; Translation</span>
+          </div>
+          <div class="cat-card" onclick="filterByCategory('Marketing')">
+            <img src="https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=120&h=80&fit=crop&q=80" alt="Marketing" onerror="this.style.display='none'">
+            <span>Marketing &amp; Growth</span>
+          </div>
+          <div class="cat-card" onclick="filterByCategory('Tech')">
+            <img src="https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=120&h=80&fit=crop&q=80" alt="Tech" onerror="this.style.display='none'">
+            <span>Tech &amp; Development</span>
+          </div>
+          <div class="cat-card" onclick="filterByCategory('Business')">
+            <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&h=80&fit=crop&q=80" alt="Business" onerror="this.style.display='none'">
+            <span>Business &amp; Finance</span>
+          </div>
+          <div class="cat-card" onclick="filterByCategory('Creative')">
+            <img src="https://images.unsplash.com/photo-1513364776144-60967b0f800f?w=120&h=80&fit=crop&q=80" alt="Creative" onerror="this.style.display='none'">
+            <span>Crafts &amp; Creative Arts</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Col 2: Featured Freelancers ── -->
+      <div id="freelancers" class="freelancers-col fade-up" style="transition-delay:.1s">
+        <div class="section-label">Featured Freelancers</div>
+        <h2 class="section-title">Connect with Top-Rated<br>Freelancers</h2>
+
+        <div class="filter-tabs">
+          <div class="tab active" onclick="setTab(this,'All')">All</div>
+          <div class="tab" onclick="setTab(this,'Designers')">Designers</div>
+          <div class="tab" onclick="setTab(this,'Architects')">Architects</div>
+          <div class="tab" onclick="setTab(this,'Photographers')">Photographers</div>
+          <div class="tab" onclick="setTab(this,'Marketers')">Marketers</div>
+          <div class="tab" onclick="setTab(this,'Writers')">Writers</div>
+        </div>
+
+        <div class="freelancer-cards">
+          <!-- Freelancer 1 -->
+          <div class="fl-card" onclick="goToApp()">
+            <div class="fl-card-top">
+              <img class="fl-avatar"
+                src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=100&h=100&fit=crop&crop=face&q=80"
+                alt="Sarah Lin"
+                onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2244%22 height=%2244%22><rect width=%2244%22 height=%2244%22 rx=%2222%22 fill=%22%236C63FF%22/><text x=%2222%22 y=%2228%22 text-anchor=%22middle%22 fill=%22white%22 font-size=%2218%22 font-family=%22sans-serif%22>S</text></svg>'">
+              <div>
+                <div class="fl-name">Sarah Lin</div>
+                <div class="fl-title">Senior Brand Designer</div>
+              </div>
+            </div>
+            <div class="fl-meta">
+              <div class="fl-stars">
+                <span class="star">★</span> 4.9
+                <span style="color:#9CA3AF;font-weight:400">(153)</span>
+              </div>
+              <div class="fl-rate">$85/hr</div>
+            </div>
+          </div>
+
+          <!-- Freelancer 2 -->
+          <div class="fl-card" onclick="goToApp()">
+            <div class="fl-card-top">
+              <img class="fl-avatar"
+                src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&h=100&fit=crop&crop=face&q=80"
+                alt="David Miller"
+                onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2244%22 height=%2244%22><rect width=%2244%22 height=%2244%22 rx=%2222%22 fill=%22%23FF6B35%22/><text x=%2222%22 y=%2228%22 text-anchor=%22middle%22 fill=%22white%22 font-size=%2218%22 font-family=%22sans-serif%22>D</text></svg>'">
+              <div>
+                <div class="fl-name">David Miller</div>
+                <div class="fl-title">Architect &amp; 3D Visualizer</div>
+              </div>
+            </div>
+            <div class="fl-meta">
+              <div class="fl-stars">
+                <span class="star">★</span> 5.0
+                <span style="color:#9CA3AF;font-weight:400">(38)</span>
+              </div>
+              <div class="fl-rate">$110/hr</div>
+            </div>
+          </div>
+
+          <!-- Freelancer 3 -->
+          <div class="fl-card" onclick="goToApp()">
+            <div class="fl-card-top">
+              <img class="fl-avatar"
+                src="https://images.unsplash.com/photo-1619895862022-09114b41f16f?w=100&h=100&fit=crop&crop=face&q=80"
+                alt="Elena Rostova"
+                onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2244%22 height=%2244%22><rect width=%2244%22 height=%2244%22 rx=%2222%22 fill=%22%2303DAC6%22/><text x=%2222%22 y=%2228%22 text-anchor=%22middle%22 fill=%22white%22 font-size=%2218%22 font-family=%22sans-serif%22>E</text></svg>'">
+              <div>
+                <div class="fl-name">Elena Rostova</div>
+                <div class="fl-title">Editorial Photographer</div>
+              </div>
+            </div>
+            <div class="fl-meta">
+              <div class="fl-stars">
+                <span class="star">★</span> 4.9
+                <span style="color:#9CA3AF;font-weight:400">(110)</span>
+              </div>
+              <div class="fl-rate">$95/hr</div>
+            </div>
+          </div>
+
+          <!-- Freelancer 4 -->
+          <div class="fl-card" onclick="goToApp()">
+            <div class="fl-card-top">
+              <img class="fl-avatar"
+                src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&h=100&fit=crop&crop=face&q=80"
+                alt="Marcus Vance"
+                onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2244%22 height=%2244%22><rect width=%2244%22 height=%2244%22 rx=%2222%22 fill=%22%23F59E0B%22/><text x=%2222%22 y=%2228%22 text-anchor=%22middle%22 fill=%22white%22 font-size=%2218%22 font-family=%22sans-serif%22>M</text></svg>'">
+              <div>
+                <div class="fl-name">Marcus Vance</div>
+                <div class="fl-title">Marketing &amp; Growth Specialist</div>
+              </div>
+            </div>
+            <div class="fl-meta">
+              <div class="fl-stars">
+                <span class="star">★</span> 4.8
+                <span style="color:#9CA3AF;font-weight:400">(614)</span>
+              </div>
+              <div class="fl-rate">$90/hr</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Col 3: How It Works + CTA ── -->
+      <div id="how-it-works" class="hiw-col fade-up" style="transition-delay:.2s">
+        <div class="section-label">How InvoicePay Works</div>
+        <h2 class="section-title">Streamlined from First<br>Pitch to Final Payment</h2>
+
+        <div class="hiw-steps">
+          <div class="hiw-step">
+            <div class="hiw-num">1</div>
+            <div>
+              <h4>Post or Find a Project</h4>
+              <p>Browse thousands of profiles or list your project and receive proposals from qualified professionals.</p>
+            </div>
+          </div>
+          <div class="hiw-step">
+            <div class="hiw-num">2</div>
+            <div>
+              <h4>Collaborate &amp; Track</h4>
+              <p>Communicate, share files, set milestones and manage your project in one secure workspace.</p>
+            </div>
+          </div>
+          <div class="hiw-step">
+            <div class="hiw-num">3</div>
+            <div>
+              <h4>Secure Instant Payments</h4>
+              <p>Pay with confidence using escrow-protected transactions. Automatic invoicing included.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- CTA Card -->
+        <div class="cta-card">
+          <h3>Ready to elevate your freelance business?</h3>
+          <p>Join the global network trusted by thousands of independent creators and clients.</p>
+          <div class="cta-card-btns">
+            <button class="btn-hire" onclick="goToApp()">Hire Top Talent</button>
+            <button class="btn-join" onclick="goToApp()">Join as Freelancer</button>
+          </div>
+          <div class="cta-trust">Trusted by 50,000+ businesses worldwide · Secure escrow &amp; payments</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════
+     FOOTER
+═══════════════════════════════════════════════ -->
+<footer>
+  <div class="container">
+    <div class="footer-grid">
+      <!-- Brand -->
+      <div class="footer-brand fade-up">
+        <div class="logo">
+          <svg width="30" height="30" viewBox="0 0 32 32" fill="none">
+            <rect width="32" height="32" rx="8" fill="url(#lg2)"/>
+            <rect x="8" y="6" width="16" height="20" rx="3" fill="white" opacity=".95"/>
+            <rect x="8" y="6" width="16" height="8" rx="3" fill="#6C63FF" opacity=".9"/>
+            <rect x="8" y="11" width="16" height="3" fill="#6C63FF" opacity=".9"/>
+            <text x="16" y="13" text-anchor="middle" font-family="Inter,sans-serif" font-size="5.5" font-weight="900" fill="white">IP</text>
+            <circle cx="23" cy="22" r="4" fill="#03DAC6"/>
+            <path d="M21 22l1.5 1.5 2.5-2.5" stroke="white" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <defs><linearGradient id="lg2" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse"><stop stop-color="#6C63FF"/><stop offset="1" stop-color="#3B82F6"/></linearGradient></defs>
+          </svg>
+          <span class="logo-text">InvoicePay</span>
+        </div>
+        <p>A global platform connecting the world's best talent with professional opportunities across every industry.</p>
+        <div class="social-links">
+          <a href="#" aria-label="LinkedIn" title="LinkedIn">in</a>
+          <a href="#" aria-label="Twitter" title="Twitter">𝕏</a>
+          <a href="#" aria-label="Instagram" title="Instagram">◎</a>
+          <a href="#" aria-label="YouTube" title="YouTube">▶</a>
+        </div>
+      </div>
+
+      <!-- Platform -->
+      <div class="footer-col fade-up" style="transition-delay:.1s">
+        <h4>Platform</h4>
+        <ul>
+          <li><a href="landing.html">Home</a></li>
+          <li><a href="#freelancers">Explore Freelancers</a></li>
+          <li><a href="#categories">Categories</a></li>
+          <li><a href="#how-it-works">How It Works</a></li>
+          <li><a href="#">Pricing</a></li>
+        </ul>
+      </div>
+
+      <!-- For Talent -->
+      <div class="footer-col fade-up" style="transition-delay:.2s">
+        <h4>For Talent</h4>
+        <ul>
+          <li><a href="http://localhost:3000">Create Profile</a></li>
+          <li><a href="#">Find Clients</a></li>
+          <li><a href="#">Resources</a></li>
+          <li><a href="#">Blog</a></li>
+          <li><a href="#">Community</a></li>
+        </ul>
+      </div>
+
+      <!-- Support -->
+      <div class="footer-col fade-up" style="transition-delay:.3s">
+        <h4>Support</h4>
+        <ul>
+          <li><a href="#">Help Center</a></li>
+          <li><a href="#">Contact Us</a></li>
+          <li><a href="#">Terms of Service</a></li>
+          <li><a href="#">Privacy Policy</a></li>
+          <li><a href="#">Security</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Bottom bar -->
+    <div class="footer-bottom">
+      <p>© 2026 InvoicePay. All rights reserved.</p>
+      <p>Made with <span class="heart">❤️</span> for talent worldwide — <a href="http://localhost:3000">App →</a></p>
+    </div>
+  </div>
+</footer>
+
+<!-- ═══════════════════════════════════════════════
+     JAVASCRIPT
+═══════════════════════════════════════════════ -->
+<script>
+// ── Navbar scroll shadow ──────────────────────────────────
+const navbar = document.getElementById('navbar');
+window.addEventListener('scroll', () => {
+  navbar.classList.toggle('scrolled', window.scrollY > 10);
+});
+
+// ── Hamburger menu ────────────────────────────────────────
+const hamburgerBtn = document.getElementById('hamburgerBtn');
+const mobileMenu = document.getElementById('mobileMenu');
+hamburgerBtn.addEventListener('click', () => {
+  mobileMenu.classList.toggle('open');
+  const spans = hamburgerBtn.querySelectorAll('span');
+  if (mobileMenu.classList.contains('open')) {
+    spans[0].style.transform = 'rotate(45deg) translate(5px,5px)';
+    spans[1].style.opacity = '0';
+    spans[2].style.transform = 'rotate(-45deg) translate(5px,-5px)';
+  } else {
+    spans.forEach(s => { s.style.transform = ''; s.style.opacity = ''; });
+  }
+});
+// Close on mobile link click
+mobileMenu.querySelectorAll('a').forEach(a => {
+  a.addEventListener('click', () => {
+    mobileMenu.classList.remove('open');
+    hamburgerBtn.querySelectorAll('span').forEach(s => { s.style.transform = ''; s.style.opacity = ''; });
+  });
+});
+
+// ── Scroll animations ─────────────────────────────────────
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); } });
+}, { threshold: 0.12 });
+document.querySelectorAll('.fade-up').forEach(el => observer.observe(el));
+
+// ── Animated counters ─────────────────────────────────────
+function formatNum(n) {
+  if (n >= 1000000) return (n / 1000000).toFixed(0) + 'M';
+  if (n >= 1000) return (n / 1000).toFixed(0) + 'K';
+  return n.toString();
+}
+const counterObserver = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      const el = e.target;
+      const target = parseInt(el.dataset.target);
+      const dur = 1800;
+      const start = performance.now();
+      const tick = (now) => {
+        const elapsed = now - start;
+        const progress = Math.min(elapsed / dur, 1);
+        const ease = 1 - Math.pow(1 - progress, 3);
+        el.textContent = formatNum(Math.round(target * ease));
+        if (progress < 1) requestAnimationFrame(tick);
+        else el.textContent = formatNum(target);
+      };
+      requestAnimationFrame(tick);
+      counterObserver.unobserve(el);
+    }
+  });
+}, { threshold: 0.5 });
+document.querySelectorAll('.counter').forEach(el => counterObserver.observe(el));
+
+// ── Filter tabs ────────────────────────────────────────────
+function setTab(el, cat) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  // Could filter freelancer cards here
+}
+
+// ── Category filter ────────────────────────────────────────
+function filterByCategory(cat) {
+  document.getElementById('industrySelect').value = cat;
+  document.getElementById('freelancers').scrollIntoView({ behavior: 'smooth' });
+}
+
+// ── Search ─────────────────────────────────────────────────
+function handleSearch() {
+  const q = document.getElementById('searchInput').value.trim();
+  const industry = document.getElementById('industrySelect').value;
+  if (q || industry) {
+    document.getElementById('freelancers').scrollIntoView({ behavior: 'smooth' });
+  } else {
+    document.getElementById('searchInput').focus();
+  }
+}
+document.getElementById('searchInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') handleSearch();
+});
+
+// ── Go to app ──────────────────────────────────────────────
+function goToApp() {
+  window.location.href = 'http://localhost:3000';
+}
+
+// ── Portrait panel stagger animation ──────────────────────
+const panels = document.querySelectorAll('.panel');
+panels.forEach((p, i) => {
+  p.style.opacity = '0';
+  p.style.transform = p.style.transform + ' translateY(20px)';
+  setTimeout(() => {
+    p.style.transition = 'all .6s cubic-bezier(.16,1,.3,1)';
+    p.style.opacity = '1';
+    p.style.transform = p.style.transform.replace('translateY(20px)', '');
+  }, 300 + i * 120);
+});
+</script>
+</body>
+</html>
