@@ -140,22 +140,28 @@ jobs:
               'CRITICAL': '🔴', 'HIGH': '🟠', 'MEDIUM': '🟡', 'LOW': '🟢'
             }[report.global_risk] || '⚪';
             
-            const body = `## ${riskEmoji} Rapport DevSecOps IA — InvoicePay
-
-**Risque global : ${report.global_risk}** | Modèle : \`${report.meta.model}\`
-
-${report.summary}
-
-${report.block_deployment ? '❌ **Déploiement bloqué** — Vulnérabilités critiques détectées.' : '✅ **Déploiement autorisé**'}
-
-<details>
-<summary>📋 Détail des findings (${report.meta.total_findings} au total)</summary>
-
-${report.pr_comment}
-
-</details>
-
-> Généré par LLM Analyzer P1 — ${report.meta.analyzed_at}`;
+            const bold = (s) => `**${s}**`;
+            const body = [
+              `## ${riskEmoji} Rapport DevSecOps IA \u2014 InvoicePay`,
+              '',
+              `${bold('Risque global : ' + report.global_risk)} | Mod\u00e8le : \`${report.meta.model}\``,
+              '',
+              report.summary,
+              '',
+              report.block_deployment
+                ? '\u274c ' + bold('D\u00e9ploiement bloqu\u00e9') + ' \u2014 Vuln\u00e9rabilit\u00e9s critiques d\u00e9tect\u00e9es.'
+                : '\u2705 ' + bold('D\u00e9ploiement autoris\u00e9'),
+              '',
+              '<details>',
+              `<summary>\ud83d\udccb D\u00e9tail des findings (${report.meta.total_findings} au total)</summary>`,
+              '',
+              report.pr_comment,
+              '',
+              '</details>',
+              '',
+              `> G\u00e9n\u00e9r\u00e9 par LLM Analyzer P1 \u2014 ${report.meta.analyzed_at}`,
+            ].join('\n');
+            const _ = body;
             
             await github.rest.issues.createComment({
               owner: context.repo.owner,
