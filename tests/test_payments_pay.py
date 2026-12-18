@@ -221,6 +221,21 @@ def test_paypal_en_panne_puis_nouvel_essai(client, world, paypal):
     assert _pay(client, world).status_code == 201
 
 
+# --- Score de fraude : alerte, jamais de blocage -------------------------
+
+
+def test_score_de_fraude_eleve_ne_bloque_pas(client, world, paypal):
+    # 9500 : juste sous le seuil + premier paiement au freelance = 45
+    _update_mission(world, amount=Decimal("9500.00"))
+    r = _pay(client, world)
+    assert r.status_code == 201
+    assert r.json()["fraud_score"] == 45
+    assert (
+        r.json()["fraud_reasons"] == "juste_sous_le_seuil,premier_paiement_au_freelance"
+    )
+    assert len(paypal.calls) == 1
+
+
 # --- Double validation au-dessus du seuil --------------------------------
 
 BIG_AMOUNT = Decimal("10000.00")  # egal au seuil par defaut : deja concerne

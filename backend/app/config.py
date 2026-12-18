@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     payment_cancel_url: str = "http://localhost:3000/paiement/annule"
     # A partir de ce montant, un 2e membre finance doit approuver (4 yeux)
     payment_double_validation_threshold: Decimal = Decimal(10000)
+    # Score de fraude (0-100) a partir duquel une alerte est levee
+    fraud_alert_threshold: int = 50
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

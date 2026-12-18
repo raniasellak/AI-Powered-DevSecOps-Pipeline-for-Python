@@ -28,7 +28,7 @@ from ..database import get_db
 from ..missions import models as mission_models
 from ..organizations.deps import not_found, require_org_role
 from ..organizations.models import FINANCE
-from . import models, paypal_client, schemas
+from . import fraud, models, paypal_client, schemas
 
 router = APIRouter(tags=["payments"])
 logger = logging.getLogger(__name__)
@@ -151,6 +151,8 @@ def pay_mission(
         idempotency_key=uuid.uuid4().hex,
         created_by_id=user.id,
     )
+    # Alerte seulement : le paiement continue quel que soit le score
+    fraud.apply_score(db, mission, payment)
     db.add(payment)
     try:
         db.commit()

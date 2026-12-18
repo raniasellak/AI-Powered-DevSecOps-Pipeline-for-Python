@@ -14,6 +14,9 @@ class PaymentRead(BaseModel):
     currency: str
     status: str
     approve_url: str | None
+    # Visible par la finance pour decider ; n'empeche jamais le paiement
+    fraud_score: int | None
+    fraud_reasons: str | None
     created_at: datetime
     captured_at: datetime | None
 
