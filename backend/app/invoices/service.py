@@ -326,6 +326,14 @@ def verify_audit_chain(db: Session) -> dict:
 # Paiement confirmé (appelé par le webhook de P4 — cf. docs/contrat.md)
 # ---------------------------------------------------------------------------
 
+class PaymentNotApprovedError(PermissionError):
+    """
+    Paiement refusé : aucun membre « finance » n'a approuvé la mission (M12).
+    Toute route qui appelle mark_invoice_paid (webhook de P4) répond 403 :
+    voir le gestionnaire d'exception dans app/main.py.
+    """
+
+
 def mark_invoice_paid(invoice_id: uuid.UUID, db: Session) -> Invoice:
     """
     Marque la facture comme payée après un webhook de paiement validé (P4).
@@ -359,7 +367,7 @@ def mark_invoice_paid(invoice_id: uuid.UUID, db: Session) -> Invoice:
     if mission.status != "invoiced":
         raise ValueError("La mission doit être facturée avant d'être payée")
     if mission.payment_approved_by_id is None:
-        raise ValueError("Paiement non approuvé par la finance")
+        raise PaymentNotApprovedError("Paiement non approuvé par la finance")
 
     mission.status = "paid"
     mission.paid_at = datetime.now(UTC)

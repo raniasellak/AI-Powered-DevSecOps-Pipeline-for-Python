@@ -19,6 +19,7 @@ from backend.app.database import Base, SessionLocal, engine
 from backend.app.invoices.models import AuditLog, BlockchainProof, Invoice
 from backend.app.invoices.pdf import generate_invoice_pdf
 from backend.app.invoices.service import (
+    PaymentNotApprovedError,
     _build_pay_token,
     anchor_to_blockchain,
     consume_pay_link,
@@ -364,7 +365,7 @@ def test_mark_invoice_paid_requires_finance_approval(db, confirmed_mission):
     )
     db.commit()
 
-    with pytest.raises(ValueError, match="approuvé par la finance"):
+    with pytest.raises(PaymentNotApprovedError, match="approuvé par la finance"):
         mark_invoice_paid(invoice.id, db)
 
     mission = db.get(Mission, confirmed_mission.id)
@@ -598,3 +599,16 @@ def test_pay_link_is_not_consumed_by_get(db, api, confirmed_mission):
 
     assert api.post(f"/v1/pay/{token}").status_code == 200
     assert api.post(f"/v1/pay/{token}").status_code == 400  # usage unique
+
+
+def test_payment_not_approved_maps_to_403():
+    """Une route qui appelle mark_invoice_paid sans approbation finance répond 403 (M12)."""
+    import asyncio
+    import json
+
+    from backend.app.main import payment_not_approved
+
+    exc = PaymentNotApprovedError("Paiement non approuvé par la finance")
+    res = asyncio.run(payment_not_approved(None, exc))
+    assert res.status_code == 403
+    assert json.loads(res.body) == {"detail": "Paiement non approuvé par la finance"}

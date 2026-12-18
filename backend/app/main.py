@@ -1,13 +1,15 @@
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from .auth import models as auth_models  # noqa: F401
 from .auth.router import router as auth_router
 from .database import Base, engine
 from .invoices import models as invoice_models  # noqa: F401  (P3)
 from .invoices.router import router as invoices_router
+from .invoices.service import PaymentNotApprovedError
 from .metrics import instrumentator, metrics_router
 from .missions import models as mission_models  # noqa: F401  (P2)
 from .missions.router import router as missions_router
@@ -39,6 +41,13 @@ async def security_headers(request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
     return response
+
+
+
+@app.exception_handler(PaymentNotApprovedError)
+async def payment_not_approved(request: Request, exc: PaymentNotApprovedError):
+    """M12 : paiement sans approbation finance -> 403, quel que soit l'appelant."""
+    return JSONResponse(status_code=403, content={"detail": str(exc)})
 
 
 # Prometheus — expose /metrics
