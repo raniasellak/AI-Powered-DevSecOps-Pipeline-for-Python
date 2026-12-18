@@ -63,15 +63,26 @@ def parse_semgrep(path: str | Path) -> Findings:
 def parse_pip_audit(path: str | Path) -> Findings:
     data = _read_json(path)
     results = []
-    # pip-audit JSON : list de {name, version, vulns:[{id, description, fix_versions}]}
-    for pkg in data:
+    # pip-audit JSON peut être une liste ou un dict {"dependencies": [...]}
+    if isinstance(data, dict):
+        packages = data.get("dependencies", [])
+    elif isinstance(data, list):
+        packages = data
+    else:
+        return results
+
+    for pkg in packages:
+        if not isinstance(pkg, dict):
+            continue
         for vuln in pkg.get("vulns", []):
+            if not isinstance(vuln, dict):
+                continue
             results.append({
                 "tool": "pip-audit",
                 "severity": "HIGH",
                 "title": vuln.get("id", "CVE-unknown"),
                 "detail": vuln.get("description", ""),
-                "file": f"{pkg.get('name')}=={pkg.get('version')}",
+                "file": f"{pkg.get('name', '?')}=={pkg.get('version', '?')}",
                 "line": 0,
                 "cwe": "",
             })
