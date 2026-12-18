@@ -127,7 +127,8 @@ def create_invoice_for_mission(mission_id: uuid.UUID, db: Session) -> Invoice:
 #   de la base ne donne pas de lien de paiement utilisable ;
 # - générer un nouveau lien remplace le hash stocké, donc invalide l'ancien.
 
-_TOKEN_PURPOSE = "invoice-pay-link"
+# Libellé de domaine de la signature HMAC, pas un mot de passe (faux positif Bandit B105)
+_TOKEN_PURPOSE = "invoice-pay-link"  # nosec B105
 
 
 def _token_signature(invoice_hex: str, expires_ts: int, nonce: str) -> str:
