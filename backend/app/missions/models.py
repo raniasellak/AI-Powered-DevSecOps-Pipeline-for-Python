@@ -31,6 +31,9 @@ OFFER_DRAFT = "draft"
 OFFER_PUBLISHED = "published"
 OFFER_ASSIGNED = "assigned"  # un freelance a ete choisi, la mission existe
 OFFER_CANCELLED = "cancelled"
+# Statut calcule a la lecture (jamais stocke) : offre publiee dont la date
+# limite de candidature est depassee.
+OFFER_EXPIRED = "expired"
 
 # Statut d'une candidature
 APP_PENDING = "pending"
@@ -120,6 +123,10 @@ class Mission(Base):
     # Approbation du paiement par le role finance (separation des roles)
     payment_approved_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id"), nullable=True
+    )
+    # Horodatage de l'approbation (tracabilite, menace M06)
+    payment_approved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow
