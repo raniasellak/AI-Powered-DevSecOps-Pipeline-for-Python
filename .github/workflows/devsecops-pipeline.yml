@@ -88,9 +88,13 @@ jobs:
 
       # ── pip-audit CVE ──────────────────────────────────────────────────────
       - name: "pip-audit — CVE dans les dépendances"
+        # Audite les dépendances de l'application (requirements.txt), pas tout
+        # l'environnement du runner : bandit, semgrep et pip-audit y sont installés
+        # comme outils, et leurs propres dépendances (ex. mcp, tirée par semgrep)
+        # ne sont pas déployées avec InvoicePay.
         run: |
-          pip-audit --format json -o reports/pip-audit.json || true
-          pip-audit --format columns || true
+          pip-audit -r requirements.txt --format json -o reports/pip-audit.json || true
+          pip-audit -r requirements.txt --format columns || true
           echo "✅ pip-audit terminé"
 
       # ── LLM Analyzer ──────────────────────────────────────────────────────
