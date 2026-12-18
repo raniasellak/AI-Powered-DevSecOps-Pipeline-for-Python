@@ -7,6 +7,9 @@ import 'members_screen.dart';
 import 'invoices_screen.dart';
 import 'stats_screen.dart';
 import 'security_screen.dart';
+import 'jobs_screen.dart';
+import 'my_applications_screen.dart';
+import 'missions_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -212,6 +215,35 @@ class _ProfileScreenState extends State<ProfileScreen>
                   ),
                   const SizedBox(height: 12),
                 ],
+                if (role == 'freelance') ...[
+                  _actionButton(
+                    icon: Icons.work_outline,
+                    label: 'Offres de missions',
+                    subtitle: 'Parcourir les offres et postuler',
+                    colors: [AppTheme.primary, const Color(0xFF8B5CF6)],
+                    onTap: () => Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => const JobsScreen())),
+                  ),
+                  const SizedBox(height: 12),
+                  _actionButton(
+                    icon: Icons.send_outlined,
+                    label: 'Mes candidatures',
+                    subtitle: 'Suivre le statut de vos candidatures',
+                    colors: [const Color(0xFF8B5CF6), const Color(0xFF3B82F6)],
+                    onTap: () => Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => const MyApplicationsScreen())),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                _actionButton(
+                  icon: Icons.assignment_outlined,
+                  label: 'Mes missions',
+                  subtitle: 'Livraison, confirmation, paiement',
+                  colors: [const Color(0xFFF59E0B), const Color(0xFFEF4444)],
+                  onTap: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const MissionsScreen())),
+                ),
+                const SizedBox(height: 12),
                 _actionButton(
                   icon: Icons.receipt_long,
                   label: 'Mes factures',
