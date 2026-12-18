@@ -65,12 +65,12 @@ def test_membre_externe_ne_peut_pas_voir_organisation(client):
     token_owner = _login(client, "owner@ex.com")
     org_id = _create_org(client, token_owner).json()["id"]
 
-    # Utilisateur extérieur
+    # Utilisateur extérieur — reçoit 404 (R09 : ne révèle pas l'existence)
     _register(client, "stranger@ex.com", role="entreprise")
     token_stranger = _login(client, "stranger@ex.com")
 
     r = client.get(f"/organisations/{org_id}", headers=_bearer(token_stranger))
-    assert r.status_code == 403
+    assert r.status_code == 404
 
 
 def test_membre_peut_voir_son_organisation(client):
@@ -90,8 +90,9 @@ def test_membre_externe_ne_peut_pas_lister_membres(client):
     _register(client, "attacker@ex.com", role="freelance")
     token_att = _login(client, "attacker@ex.com")
 
+    # 404 : ne révèle pas l'existence de l'organisation à un non-membre (R09)
     r = client.get(f"/organisations/{org_id}/members", headers=_bearer(token_att))
-    assert r.status_code == 403
+    assert r.status_code == 404
 
 
 # ---------------------------------------------------------------------------
