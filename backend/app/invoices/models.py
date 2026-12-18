@@ -8,6 +8,7 @@ from ..database import Base
 
 # La table « missions » est définie une seule fois, dans le module de P2
 # (app/missions/models.py) : P3 l'importe au lieu de la redéfinir.
+from ..missions.models import Mission  # noqa: F401
 
 
 def _utcnow() -> datetime:

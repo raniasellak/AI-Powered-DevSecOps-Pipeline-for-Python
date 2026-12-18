@@ -508,7 +508,7 @@ def test_mission_class_is_shared_with_p2():
     """Une seule classe Mission (module P2) : P3 ne la redéfinit pas."""
     import backend.app.invoices.models as invoice_models
 
-    assert not hasattr(invoice_models, "Mission")
+    assert invoice_models.Mission is Mission
     assert Mission.__module__ == "backend.app.missions.models"
 
 
