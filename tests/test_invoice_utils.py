@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from backend.app.invoices.utils import (
     GENESIS_HASH,
@@ -18,17 +18,17 @@ def test_facture_differente_de_la_mission_refusee():
 
 
 def test_lien_expire_refuse():
-    passe = datetime.now(timezone.utc) - timedelta(hours=1)
+    passe = datetime.now(UTC) - timedelta(hours=1)
     assert link_is_usable(passe, max_uses=1, used_count=0) is False
 
 
 def test_lien_deja_utilise_refuse():
-    futur = datetime.now(timezone.utc) + timedelta(hours=1)
+    futur = datetime.now(UTC) + timedelta(hours=1)
     assert link_is_usable(futur, max_uses=1, used_count=1) is False
 
 
 def test_lien_valide_accepte():
-    futur = datetime.now(timezone.utc) + timedelta(hours=1)
+    futur = datetime.now(UTC) + timedelta(hours=1)
     assert link_is_usable(futur, max_uses=1, used_count=0) is True
 
 

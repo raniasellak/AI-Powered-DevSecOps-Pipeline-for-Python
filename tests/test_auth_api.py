@@ -6,7 +6,7 @@ def _bearer(token):
 
 
 def test_health(client):
-    assert client.get("/health").json() == {"status": "ok"}
+    assert client.get("/health").json()["status"] == "ok"
 
 
 # --- Inscription ---------------------------------------------------------

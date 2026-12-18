@@ -2,7 +2,7 @@
 import hashlib
 import json
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 GENESIS_HASH = "GENESIS"  # "prev_hash" de la toute première ligne du journal
 
@@ -30,14 +30,14 @@ def amount_matches(invoice_cents: int, mission_cents: int) -> bool:
 def link_is_usable(expires_at: datetime, max_uses: int, used_count: int,
                    now: datetime | None = None) -> bool:
     """Un lien est valide s'il n'est pas expiré et pas déjà épuisé."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     return now < expires_at and used_count < max_uses
 
 
 def compute_audit_hash(prev_hash: str, event: str, payload: dict) -> str:
     """Empreinte d'une ligne du journal, liée à l'empreinte de la ligne précédente."""
     data = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
-    return hashlib.sha256(f"{prev_hash}|{event}|{data}".encode("utf-8")).hexdigest()
+    return hashlib.sha256(f"{prev_hash}|{event}|{data}".encode()).hexdigest()
 
 
 def verify_chain(entries: list[dict]) -> bool:
