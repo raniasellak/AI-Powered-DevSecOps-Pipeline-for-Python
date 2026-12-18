@@ -28,8 +28,8 @@ app.include_router(invoices_router)
 
 @app.get("/health")
 def health():
-    # Version déployée : RENDER_GIT_COMMIT (fourni par Render) ou APP_VERSION
-    # (posée par scripts/deploy_prod.ps1). Sert à vérifier que l'environnement
+    # Version déployée : APP_VERSION, posée par deploy/aws/deploy.sh (AWS) ou
+    # scripts/deploy_prod.ps1 (local). Sert à vérifier que l'environnement
     # sert bien le commit qui a passé tous les contrôles de la pipeline.
-    version = os.getenv("RENDER_GIT_COMMIT") or os.getenv("APP_VERSION", "dev")
+    version = os.getenv("APP_VERSION", "dev")
     return {"status": "ok", "version": version[:7]}

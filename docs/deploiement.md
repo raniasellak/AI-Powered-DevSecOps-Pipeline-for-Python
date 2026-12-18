@@ -1,64 +1,123 @@
-# Déploiement du staging (P3)
+# Déploiement d'InvoicePay sur AWS (P3)
 
-Le staging d'InvoicePay tourne sur **Render** (offre gratuite) : l'API dans un
-conteneur Docker et une base PostgreSQL privée. Tout est décrit dans
-`render.yaml` à la racine du dépôt.
+Le staging et la production tournent sur **AWS**, sur une seule petite
+instance **EC2** (offre gratuite) : chaque environnement a son API, sa base
+PostgreSQL, ses secrets et ses sauvegardes, et **Caddy** les sert en HTTPS.
+Toute l'infrastructure est décrite dans un seul fichier,
+`deploy/aws/cloudformation.yaml`, scanné par Checkov à chaque push.
 
 ## Comment ça marche
 
 ```
 push sur main (ou feature/p3-devsecops-pipeline)
-  → tests + Bandit → Checkov → build Docker → scan ZAP
-  → job deploy-staging : appelle le Deploy Hook de Render
-  → attend que /health renvoie la version du commit testé
+  → tests + pip-audit + Bandit → Checkov → build Docker → scan ZAP
+  → deploy-staging : connexion à AWS par OIDC (sans clé)
+      → image construite et poussée dans ECR (tag = commit, scan ECR)
+      → SSM Run Command sur l'EC2 : deploy/aws/deploy.sh staging
+      → attente que https://staging.…/health renvoie la version du commit
+  → deploy-production (main uniquement, validation manuelle possible)
+      → même image, deploy/aws/deploy.sh production → vérification HTTPS
 ```
 
-- Render ne déploie **jamais tout seul** (`autoDeploy: false`) : seul le job
-  `deploy-staging` déclenche un déploiement, et seulement si toutes les étapes
-  de sécurité sont passées.
-- `JWT_SECRET_KEY` est générée par Render et n'apparaît nulle part dans le dépôt.
-- La base n'accepte aucune connexion depuis Internet (`ipAllowList: []`).
-- `/health` renvoie `{"status": "ok", "version": "<7 premiers caractères du commit>"}` :
-  la CI vérifie ainsi que le staging sert bien le code testé.
+| Fichier | Rôle |
+|---|---|
+| `deploy/aws/cloudformation.yaml` | dépôt ECR, EC2, IP fixe, pare-feu, rôles IAM, connexion GitHub OIDC |
+| `deploy/aws/bootstrap.sh` | préparation de l'EC2 au premier démarrage (Docker, mises à jour de sécurité, swap) |
+| `deploy/aws/docker-compose.aws.yml` | un environnement : `api` + `db` + `backup` |
+| `deploy/aws/docker-compose.proxy.yml`, `Caddyfile` | HTTPS (Let's Encrypt) devant les deux environnements |
+| `deploy/aws/deploy.sh` | exécuté sur l'EC2 : secrets, sauvegarde, mise à jour, vérification |
+| `deploy/aws/ssm_deploy.sh`, `wait_version.sh` | exécutés par la CI : lancent `deploy.sh` via SSM, vérifient l'URL publique |
 
-## Mise en place (à faire une seule fois)
+### Sécurité
 
-1. Créer un compte sur <https://render.com> et le relier au compte GitHub qui a
-   accès au dépôt.
-2. Dans Render : **New → Blueprint**, choisir le dépôt
-   `AI-Powered-DevSecOps-Pipeline-for-Python` et la branche à déployer
-   (`feature/p3-devsecops-pipeline` pour l'instant, `main` après la fusion).
-   Render lit `render.yaml` et crée le service `invoicepay-api-staging` et la
-   base `invoicepay-db-staging`.
-3. Ouvrir le service `invoicepay-api-staging` → **Settings → Deploy Hook** et
-   copier l'URL.
-4. Dans GitHub, sur le dépôt : **Settings → Secrets and variables → Actions**
-   - onglet *Secrets* : créer `RENDER_DEPLOY_HOOK_URL` avec l'URL du hook ;
-   - onglet *Variables* : créer `STAGING_URL` avec l'adresse du service,
-     par exemple `https://invoicepay-api-staging.onrender.com`.
-5. Pousser un commit : le job **Deploy to Staging** doit finir au vert avec
-   le lien du staging dans le résumé du run.
+- **Aucune clé AWS dans GitHub** : la CI reçoit des identifiants temporaires
+  (1 h max) par OIDC, et seulement depuis les environnements GitHub
+  `staging` et `production` de ce dépôt.
+- **Moindre privilège** : la CI ne peut que pousser dans le dépôt ECR
+  `invoicepay-api` et lancer des commandes sur **cette** instance ; l'EC2 ne
+  peut que lire ce dépôt ECR.
+- **Pas de SSH** : aucun port 22 ouvert. Déploiement par SSM Run Command,
+  administration par SSM Session Manager (console AWS).
+- Seuls les ports **80 et 443** sont ouverts ; Caddy redirige HTTP vers HTTPS.
+  Les API n'écoutent que sur `127.0.0.1`, les bases n'ont aucun port publié.
+- Secrets (mot de passe PostgreSQL, clé JWT) **générés sur l'instance** au
+  premier déploiement (`/opt/invoicepay/env/*.env`, lisibles par root seul) :
+  ils ne passent jamais par Git ni GitHub.
+- IMDSv2 obligatoire, disque chiffré, tags d'image immuables, scan ECR à
+  chaque push, mises à jour de sécurité du système automatiques.
+- Sauvegarde de la base **avant chaque déploiement**, puis toutes les 24 h.
 
-Tant que le secret n'existe pas, le job affiche une note et se termine sans
-déployer : la pipeline reste verte.
+## Mise en place (une seule fois, ~20 minutes)
+
+Rien à copier-coller comme mot de passe ou clé : tout se fait dans la console
+AWS et les réglages GitHub.
+
+1. **Compte AWS** : créer un compte sur <https://aws.amazon.com/free>
+   (plan gratuit), activer la MFA sur le compte root, puis créer une
+   **alerte de budget** à 1 $ (*Billing → Budgets → Create budget → Zero
+   spend budget*) pour être prévenu au moindre coût.
+2. **Région** : en haut à droite de la console, choisir
+   **Europe (Paris) eu-west-3** (ou une autre, mais la même partout).
+3. **Créer l'infrastructure** : *CloudFormation → Create stack → With new
+   resources* → *Upload a template file* → `deploy/aws/cloudformation.yaml`.
+   - Stack name : `invoicepay`
+   - `CreateGitHubOidcProvider` : `true` (mettre `false` seulement si le
+     compte a déjà un fournisseur `token.actions.githubusercontent.com`)
+   - laisser le reste par défaut, cocher *I acknowledge that AWS
+     CloudFormation might create IAM resources with custom names*, créer.
+   - Attendre `CREATE_COMPLETE` (~3 min), puis ouvrir l'onglet **Outputs**.
+4. **GitHub → Settings → Secrets and variables → Actions → Variables**
+   (onglet *Variables*, pas *Secrets* : ce ne sont pas des secrets) :
+
+   | Variable | Valeur |
+   |---|---|
+   | `AWS_REGION` | `eu-west-3` |
+   | `AWS_ROLE_ARN` | Output `AwsRoleArn` |
+   | `ECR_REPOSITORY` | Output `EcrRepository` (`invoicepay-api`) |
+   | `EC2_INSTANCE_ID` | Output `Ec2InstanceId` |
+
+5. **GitHub → Settings → Environments** :
+   - `staging` : variable `STAGING_URL` = Output `StagingUrl` ;
+   - `production` : variable `PRODUCTION_URL` = Output `ProductionUrl`,
+     et cocher **Required reviewers** (s'ajouter) pour valider chaque mise
+     en production.
+6. **Pousser un commit** : le job **Deploy to Staging (AWS)** doit finir au
+   vert avec le lien HTTPS du staging dans le résumé du run.
+
+Tant que `AWS_ROLE_ARN` n'existe pas, le job affiche une note et se termine
+sans déployer : la pipeline reste verte.
 
 ## Vérifier à la main
 
 ```powershell
-curl https://invoicepay-api-staging.onrender.com/health
+curl https://staging.<ip-avec-tirets>.sslip.io/health
 ```
 
-## Limites de l'offre gratuite
+Pour regarder l'instance : *EC2 → Instances → invoicepay-api → Connect →
+Session Manager → Connect*, puis par exemple :
 
-- Le service s'endort après 15 minutes sans trafic : la première requête peut
-  prendre environ une minute (la CI attend jusqu'à 15 minutes).
-- La base gratuite expire au bout de 30 jours : la recréer depuis le Blueprint
-  si besoin, puis restaurer la dernière sauvegarde (voir ci-dessous).
+```bash
+sudo docker ps
+sudo docker compose -p invoicepay-staging logs --tail 50 api
+sudo ls -l /opt/invoicepay/backups/staging
+```
 
-## Production (Docker Compose) — choix retenu
+## Coûts et limites
 
-La production retenue tourne avec **Docker Compose** (`docker-compose.prod.yml`),
-sans service payant. Elle reprend les mêmes contrôles que la pipeline.
+- Offre gratuite : l'instance `t3.micro` (1 Go de RAM, 1 Go de swap ajouté),
+  20 Go de disque, l'IP publique et ECR (15 images gardées) restent dans
+  les crédits / limites gratuites des nouveaux comptes. Vérifier dans
+  *Billing* et garder l'alerte de budget.
+- Les noms `*.sslip.io` évitent d'acheter un domaine : ils pointent
+  automatiquement vers l'IP de l'instance. Pour un vrai domaine, changer
+  `/opt/invoicepay/env/proxy.env` sur l'instance.
+- Pour **tout supprimer** après la soutenance : *ECR → invoicepay-api →*
+  supprimer les images, puis *CloudFormation → invoicepay → Delete*.
+
+## Production locale (Docker Compose)
+
+Pour tester la production sur son propre PC, sans AWS : **Docker Compose**
+(`docker-compose.prod.yml`). Elle reprend les mêmes contrôles que la pipeline.
 
 | Service | Rôle | Sécurité |
 |---|---|---|
@@ -106,30 +165,6 @@ Essai local réalisé : les 3 conteneurs démarrent, `/health` renvoie la
 version, la première sauvegarde est créée, la base n'est pas joignable depuis
 l'hôte et le système de fichiers de l'API refuse l'écriture.
 
-## Production sur Render (option payante, non retenue)
-
-```
-push sur main → … → staging déployé et vérifié
-  → job deploy-production (environnement GitHub « production »)
-  → validation par une personne (si « Required reviewers » est activé)
-  → Deploy Hook de la prod → attente de /health avec la bonne version
-```
-
-- Décrite dans `render.production.yaml` (offres payantes : service toujours
-  actif, sauvegardes quotidiennes de la base par Render).
-- Ne part **que de `main`** et **que si le même commit est déjà validé sur le
-  staging**.
-
-Mise en place :
-
-1. Dans Render : **New → Blueprint**, même dépôt, branche `main`,
-   *Blueprint Path* = `render.production.yaml`.
-2. Copier le Deploy Hook du service `invoicepay-api-prod`.
-3. Dans GitHub : **Settings → Environments → production** :
-   - cocher **Required reviewers** et s'ajouter (validation manuelle) ;
-   - secret `RENDER_PROD_DEPLOY_HOOK_URL` = l'URL du hook ;
-   - variable `PRODUCTION_URL` = l'adresse du service.
-
 ## Contrôles bloquants
 
 Toute alerte arrête la pipeline **avant** le déploiement :
@@ -138,7 +173,7 @@ Toute alerte arrête la pipeline **avant** le déploiement :
 |---|---|
 | Tests (pytest) | un test échoue |
 | Bandit | une faille de sévérité moyenne ou haute |
-| Checkov | un contrôle échoue sur le Dockerfile, docker-compose, les Blueprints Render ou les workflows |
+| Checkov | un contrôle échoue sur le Dockerfile, docker-compose, l'infrastructure AWS (CloudFormation) ou les workflows |
 | OWASP ZAP | une alerte FAIL ou WARN non justifiée dans `.github/zap-rules.tsv` |
 
 Une exception doit être écrite et justifiée dans le fichier de règles de
@@ -161,9 +196,9 @@ Scripts dans `backend/scripts/` :
 DATABASE_URL=postgresql://... BACKUP_DIR=./backups sh backend/scripts/backup_db.sh
 ```
 
-La base de staging n'est pas joignable depuis Internet : la sauvegarde se lance
-depuis Render (onglet **Shell** du service, ou un *Cron Job* Render qui
-exécute ce script), puis le fichier est copié vers un stockage séparé.
+Sur AWS, le service `backup` de chaque environnement le lance tout seul
+(au démarrage, avant chaque déploiement, puis toutes les 24 h) dans
+`/opt/invoicepay/backups/<environnement>` sur l'instance.
 Les sauvegardes contiennent des données personnelles : dossier en `chmod 700`,
 jamais dans le dépôt Git.
 
