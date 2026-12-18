@@ -2,7 +2,7 @@
 
 **Méthode** : STRIDE  
 **Responsable** : P2 — Offres, candidatures, missions  
-**Code** : `backend/app/missions/` — **Tests** : `tests/test_missions_security.py` (31 tests)  
+**Code** : `backend/app/missions/` — **Tests** : `tests/test_missions_security.py` (52 cas de test)  
 **Diagramme** : process « Module missions (P2) » dans `invoicepay-threat-model.json`
 
 Complète le modèle de P1 (`README.md`, menaces T01 à T14) pour le parcours métier : une entreprise publie une offre, un freelance postule, l'entreprise accepte, la mission est livrée, confirmée, puis le paiement est approuvé.
@@ -46,7 +46,7 @@ Chaque transition est vérifiée côté serveur : une transition hors ordre renv
 | M08 | Fuite intra-plateforme : brouillons, candidatures ou missions d'autrui | Information disclosure | High | ✅ Mitigé |
 | M09 | Un recruteur approuve lui-même le paiement (séparation des rôles) | Elevation of privilege | Critical | ✅ Mitigé |
 | M10 | S'attribuer un rôle : devenir `owner`, entreprise qui postule | Elevation of privilege | High | ✅ Mitigé |
-| M11 | Listes sans pagination (`/offers`, `/missions`, `/applications/me`) | Denial of service | Medium | 🔴 Ouvert |
+| M11 | Listes sans pagination (`/offers`, `/missions`, `/applications/me`…) | Denial of service | Medium | ✅ Mitigé |
 | M12 | Mission passée à `paid` sans approbation finance, via le module factures | Elevation of privilege | High | 🔴 Ouvert (P3 / P4) |
 
 ---
@@ -82,11 +82,10 @@ Chaque menace mitigée est couverte par un test qui échoue si le contrôle disp
 
 ### M06 — Répudiation (Repudiation) — ⚠️ partiel
 - **Scénario** : en cas de litige, un recruteur nie avoir confirmé la livraison, ou un membre finance nie avoir approuvé le paiement.
-- **Contrôle actuel** : la mission enregistre `created_by_id` (offre), `delivered_at`, `confirmed_by_id` + `confirmed_at`, `payment_approved_by_id`.
-- **Manques** :
-  - pas d'horodatage de l'approbation du paiement (`payment_approved_at`) ;
-  - ces colonnes sont modifiables par quiconque a accès à la base : aucun journal en ajout seul.
-- **Action** : ajouter `payment_approved_at` et écrire chaque transition dans le journal d'audit chaîné de P3 (`append_audit_entry`) une fois le module factures sur `main`.
+- **Contrôle actuel** : la mission enregistre `created_by_id` (offre), `delivered_at`, `confirmed_by_id` + `confirmed_at`, `payment_approved_by_id` + `payment_approved_at`. Chaque action engageante a donc un auteur et une date.
+- **Test** : `test_finance_approuve_le_paiement` (vérifie aussi `payment_approved_at`)
+- **Manque** : ces colonnes restent modifiables par quiconque a accès à la base : aucun journal en ajout seul.
+- **Action** : écrire chaque transition dans le journal d'audit chaîné de P3 (`append_audit_entry`) une fois le module factures sur `main`.
 
 ### M07 — IDOR entre organisations (Information disclosure) — R09
 - **Scénario** : l'entreprise B appelle `GET /missions/{id}` ou `POST /applications/{id}/accept` avec l'identifiant d'une ressource de A.
@@ -108,9 +107,11 @@ Chaque menace mitigée est couverte par un test qui échoue si le contrôle disp
 - **Contrôle** : l'invitation n'accepte que `manager` ou `finance` (`Literal`) ; `owner` est donné uniquement au créateur de l'organisation. Postuler exige le rôle global `freelance` (`require_roles("freelance")`).
 - **Tests** : `test_owner_non_attribuable`, `test_une_entreprise_ne_peut_pas_postuler`
 
-### M11 — Listes sans pagination (Denial of service) — 🔴 ouvert
+### M11 — Listes sans pagination (Denial of service) — ✅ mitigé
 - **Scénario** : avec beaucoup d'offres publiées, `GET /offers` renvoie toute la table à chaque appel : charge base et réponse lourde, amplifiable par un client authentifié qui boucle.
-- **Action** : pagination `limit` / `offset` avec `limit` plafonné (ex. 100) sur `/offers`, `/missions`, `/applications/me` et `/organisations/{id}/offers`, plus le rate limiting global prévu par P1 (T07).
+- **Contrôle** : les 5 routes de liste (`/offers`, `/organisations/{id}/offers`, `/offers/{id}/applications`, `/applications/me`, `/missions`) sont paginées par `limit` / `offset`, bornées côté serveur : `limit` entre 1 et 100 (50 par défaut), `offset` ≤ 10 000, sinon **422**. Tri stable (date puis identifiant) pour qu'une page ne répète ni ne saute d'élément. Les filtres de `/offers` (`q`, `category`, `budget_min`, `budget_max`) passent par l'ORM, jamais par du SQL concaténé.
+- **Tests** : `test_pagination_hors_bornes_refusee`, `test_pagination_plafonnee_sur_les_listes_d_organisation`, `test_pagination_decoupe_la_liste_sans_doublon`, `test_recherche_ne_fait_pas_d_injection`
+- **Reste** : le rate limiting global (T07, P1) limite le nombre d'appels ; la pagination limite le coût de chacun.
 
 ### M12 — Paiement sans approbation finance (Elevation of privilege) — 🔴 ouvert, P3 / P4
 - **Scénario** : la mission passe à `paid` par le module factures (`mark_invoice_paid`, appelé par le webhook de paiement de P4) sans qu'un membre `finance` ait approuvé. Cela contourne M09.
@@ -129,9 +130,9 @@ Référence : *Rapport de gestion des risques* v1.0, §5.
 | R07 — Exposition de données sensibles | Élevé (12) | M08 | Schémas de réponse explicites, pas d'e-mail exposé |
 | R09 — Fuite entre organisations (IDOR/BOLA) | Élevé (12) | M07, M08 | 404 uniforme, 9 tests IDOR en CI |
 | R10 — Paiement frauduleux par un seul employé | Moyen (8) | M09, M12 | Séparation recruteur / finance ; M12 reste ouvert côté factures |
-| R11 — Falsification de l'historique ou de la preuve | Moyen (6) | M06 | Partiel : auteurs enregistrés, journal d'audit à brancher |
+| R11 — Falsification de l'historique ou de la preuve | Moyen (6) | M06 | Partiel : auteurs et dates enregistrés, journal d'audit à brancher |
 | R12 — Faux profils, offres et avis | Moyen (6) | M04, M10 | Avis seulement après paiement, une fois ; une entreprise ne postule pas |
-| R15 — Abus et déni de service de l'API | Élevé (9) | M11 | Ouvert : pagination à ajouter |
+| R15 — Abus et déni de service de l'API | Élevé (9) | M11 | Pagination plafonnée sur les 5 listes (422 au-delà) |
 
 Les autres risques portés par P2 (R08 secrets, R13 dépendances, R16 code généré par IA, R18 application mobile) ne relèvent pas du module missions mais de la brique CI : Gitleaks, pip-audit, Bandit + Semgrep + revue de PR, et MobSF. Leurs preuves sont dans `docs/evidence/p2/`.
 
@@ -141,6 +142,5 @@ Les autres risques portés par P2 (R08 secrets, R13 dépendances, R16 code gén�
 
 | Menace | Action | Porteur |
 |---|---|---|
-| M06 | `payment_approved_at` + transitions dans le journal d'audit chaîné | P2, avec P3 |
-| M11 | Pagination plafonnée sur les 4 routes de liste | P2 |
+| M06 | Transitions dans le journal d'audit chaîné | P2, avec P3 |
 | M12 | Vérifier l'approbation finance dans `mark_invoice_paid` | P3, avec P4 |

@@ -10,9 +10,10 @@ Regles de securite appliquees partout :
 
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import or_, select
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import Select, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -33,6 +34,26 @@ from . import models, schemas
 from .errors import errors
 
 router = APIRouter(tags=["missions"])
+
+# Pagination des listes (R15, ES-08, menace M11) : jamais toute la table.
+DEFAULT_PAGE_SIZE = 50
+MAX_PAGE_SIZE = 100
+MAX_OFFSET = 10_000
+
+
+class Page:
+    """Parametres limit / offset, bornes cote serveur (422 au-dela)."""
+
+    def __init__(
+        self,
+        limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+        offset: int = Query(0, ge=0, le=MAX_OFFSET),
+    ):
+        self.limit = limit
+        self.offset = offset
+
+    def apply(self, query: Select) -> Select:
+        return query.limit(self.limit).offset(self.offset)
 
 
 def _now() -> datetime:
@@ -110,15 +131,36 @@ def create_offer(
 
 @router.get("/offers", response_model=list[schemas.OfferRead], responses=errors())
 def list_published_offers(
-    db: Session = Depends(get_db), user: User = Depends(get_current_user)
+    q: str | None = Query(None, min_length=1, max_length=100),
+    category: str | None = Query(None, min_length=1, max_length=100),
+    budget_min: Decimal | None = Query(None, ge=0),
+    budget_max: Decimal | None = Query(None, ge=0),
+    page: Page = Depends(),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
-    return list(
-        db.scalars(
-            select(models.Offer)
-            .where(models.Offer.status == models.OFFER_PUBLISHED)
-            .order_by(models.Offer.created_at.desc())
-        )
+    """Offres ouvertes aux candidatures (EF-09) : publiees et non expirees.
+
+    Filtres appliques par l'ORM (requetes parametrees, jamais de SQL concatene).
+    """
+    today = _now().date()
+    query = select(models.Offer).where(
+        models.Offer.status == models.OFFER_PUBLISHED,
+        or_(
+            models.Offer.application_deadline.is_(None),
+            models.Offer.application_deadline >= today,
+        ),
     )
+    if q:
+        query = query.where(models.Offer.title.contains(q, autoescape=True))
+    if category:
+        query = query.where(models.Offer.category == category)
+    if budget_min is not None:
+        query = query.where(models.Offer.budget >= budget_min)
+    if budget_max is not None:
+        query = query.where(models.Offer.budget <= budget_max)
+    query = query.order_by(models.Offer.created_at.desc(), models.Offer.id)
+    return list(db.scalars(page.apply(query)))
 
 
 @router.get(
@@ -128,18 +170,18 @@ def list_published_offers(
 )
 def list_organisation_offers(
     organisation_id: uuid.UUID,
+    page: Page = Depends(),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     if get_membership(db, user.id, organisation_id) is None:
         raise not_found()
-    return list(
-        db.scalars(
-            select(models.Offer)
-            .where(models.Offer.organization_id == organisation_id)
-            .order_by(models.Offer.created_at.desc())
-        )
+    query = (
+        select(models.Offer)
+        .where(models.Offer.organization_id == organisation_id)
+        .order_by(models.Offer.created_at.desc(), models.Offer.id)
     )
+    return list(db.scalars(page.apply(query)))
 
 
 @router.get(
@@ -187,6 +229,8 @@ def publish_offer(
     offer = _load_offer_for_member(db, offer_id, user, RECRUITER_ROLES)
     if offer.status != models.OFFER_DRAFT:
         raise _conflict("Seul un brouillon peut etre publie.")
+    if offer.application_deadline and offer.application_deadline < _now().date():
+        raise _conflict("Date limite de candidature depassee.")
     offer.status = models.OFFER_PUBLISHED
     db.commit()
     db.refresh(offer)
@@ -256,15 +300,17 @@ def apply_to_offer(
 )
 def list_offer_applications(
     offer_id: uuid.UUID,
+    page: Page = Depends(),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     offer = _load_offer_for_member(db, offer_id, user, RECRUITER_ROLES)
-    return list(
-        db.scalars(
-            select(models.Application).where(models.Application.offer_id == offer.id)
-        )
+    query = (
+        select(models.Application)
+        .where(models.Application.offer_id == offer.id)
+        .order_by(models.Application.created_at, models.Application.id)
     )
+    return list(db.scalars(page.apply(query)))
 
 
 @router.get(
@@ -273,14 +319,16 @@ def list_offer_applications(
     responses=errors(403),
 )
 def my_applications(
+    page: Page = Depends(),
     db: Session = Depends(get_db),
     user: User = Depends(require_roles("freelance")),
 ):
-    return list(
-        db.scalars(
-            select(models.Application).where(models.Application.freelance_id == user.id)
-        )
+    query = (
+        select(models.Application)
+        .where(models.Application.freelance_id == user.id)
+        .order_by(models.Application.created_at.desc(), models.Application.id)
     )
+    return list(db.scalars(page.apply(query)))
 
 
 def _load_application_for_recruiter(
@@ -371,21 +419,22 @@ def reject_application(
 
 @router.get("/missions", response_model=list[schemas.MissionRead], responses=errors())
 def list_missions(
-    db: Session = Depends(get_db), user: User = Depends(get_current_user)
+    page: Page = Depends(),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     org_ids = user_organization_ids(db, user.id)
-    return list(
-        db.scalars(
-            select(models.Mission)
-            .where(
-                or_(
-                    models.Mission.freelance_id == user.id,
-                    models.Mission.organization_id.in_(org_ids),
-                )
+    query = (
+        select(models.Mission)
+        .where(
+            or_(
+                models.Mission.freelance_id == user.id,
+                models.Mission.organization_id.in_(org_ids),
             )
-            .order_by(models.Mission.created_at.desc())
         )
+        .order_by(models.Mission.created_at.desc(), models.Mission.id)
     )
+    return list(db.scalars(page.apply(query)))
 
 
 @router.get(
@@ -472,6 +521,7 @@ def approve_payment(
         # Separation des roles : celui qui recrute/confirme n'approuve pas
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Acces refuse.")
     mission.payment_approved_by_id = user.id
+    mission.payment_approved_at = _now()
     db.commit()
     db.refresh(mission)
     return mission

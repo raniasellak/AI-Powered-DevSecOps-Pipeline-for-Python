@@ -1,8 +1,8 @@
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # Montant : strictement positif, 2 decimales, plafonne (Numeric(10, 2))
 Amount = Field(gt=0, max_digits=10, decimal_places=2)
@@ -46,6 +46,17 @@ class OfferRead(BaseModel):
     status: str
     created_at: datetime
 
+    @model_validator(mode="after")
+    def _expired(self) -> "OfferRead":
+        # Une offre publiee dont la date limite est passee est affichee "expired"
+        if (
+            self.status == "published"
+            and self.application_deadline is not None
+            and self.application_deadline < datetime.now(UTC).date()
+        ):
+            self.status = "expired"
+        return self
+
 
 class ApplicationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -82,6 +93,7 @@ class MissionRead(BaseModel):
     delivery_days: int | None
     status: str
     payment_approved_by_id: uuid.UUID | None
+    payment_approved_at: datetime | None
     created_at: datetime
     delivered_at: datetime | None
     confirmed_at: datetime | None
