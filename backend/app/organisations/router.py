@@ -46,8 +46,8 @@ def _require_membership(
 ) -> auth_models.OrganisationMember:
     """
     Vérifie que l'utilisateur est membre de l'organisation.
-    Si allowed_roles est fourni, vérifie aussi le rôle interne.
-    Lève 403 sinon — jamais 404 (pas d'information sur l'existence).
+    Retourne 404 dans tous les cas (membre absent ou rôle insuffisant)
+    pour ne pas révéler l'existence d'une organisation (R09, anti-IDOR).
     """
     member = db.scalar(
         select(auth_models.OrganisationMember).where(
@@ -56,7 +56,7 @@ def _require_membership(
         )
     )
     if member is None:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Accès refusé.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Ressource introuvable.")
     if allowed_roles and member.org_role not in allowed_roles:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Rôle insuffisant.")
     return member
