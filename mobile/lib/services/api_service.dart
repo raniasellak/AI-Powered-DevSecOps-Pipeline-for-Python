@@ -32,6 +32,18 @@ class ApiService {
     return jsonDecode(res.body);
   }
 
+  // Consomme le lien de paiement à usage unique : POST (jamais GET, pour
+  // qu'un aperçu de lien ou un robot ne le consomme pas à la place du payeur).
+  // Route publique : le token signé du lien suffit.
+  Future<Map<String, dynamic>> consumePayLink(String payToken) async {
+    final res = await http.post(
+      Uri.parse('$_baseUrl/pay/$payToken'),
+      headers: {'Content-Type': 'application/json'},
+    );
+    _check(res);
+    return jsonDecode(res.body);
+  }
+
   // Historique des missions payées du freelance connecté
   Future<List<dynamic>> getHistory() async {
     final res = await http.get(

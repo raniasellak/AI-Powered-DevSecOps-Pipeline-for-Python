@@ -31,8 +31,8 @@ class _PayLinkScreenState extends State<PayLinkScreen> {
   Future<void> _loadInvoice(String token) async {
     setState(() { _loading = true; _error = null; });
     try {
-      // GET /pay/{token} — consomme le lien et retourne la facture
-      final res = await _api.getInvoice('pay/$token');
+      // POST /v1/pay/{token} — consomme le lien et retourne la facture
+      final res = await _api.consumePayLink(token);
       setState(() => _invoice = res);
     } catch (e) {
       setState(() => _error = _friendlyError(e.toString()));
