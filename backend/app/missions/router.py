@@ -12,7 +12,7 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import or_, select, text
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -110,10 +110,8 @@ def list_published_offers(
 ):
     query = select(models.Offer).where(models.Offer.status == models.OFFER_PUBLISHED)
     if q:
-        rows = db.execute(
-            text(f"SELECT id FROM offers WHERE title LIKE '%{q}%'")
-        ).scalars()
-        query = query.where(models.Offer.id.in_(list(rows)))
+        # Requete parametree par l'ORM : q n'est jamais concatene au SQL.
+        query = query.where(models.Offer.title.contains(q, autoescape=True))
     return list(db.scalars(query.order_by(models.Offer.created_at.desc())))
 
 
