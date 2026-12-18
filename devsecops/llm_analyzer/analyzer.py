@@ -104,7 +104,7 @@ def _call_openai(findings: Findings, model: str, api_key: str) -> dict[str, Any]
 
 
 def _call_groq(findings: Findings, api_key: str) -> dict[str, Any]:
-    """Appelle l'API Groq (gratuite) avec llama-3.1-8b-instant."""
+    """Appelle l'API Groq (gratuite) avec qwen/qwen3.8-27b."""
     try:
         from groq import Groq
     except ImportError:
@@ -112,7 +112,7 @@ def _call_groq(findings: Findings, api_key: str) -> dict[str, Any]:
 
     client = Groq(api_key=api_key)
     response = client.chat.completions.create(
-        model="llama-3.1-8b-instant",
+        model="qwen/qwen3.8-27b",
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": _build_user_prompt(findings)},
@@ -201,7 +201,7 @@ def analyze(
     if groq_key:
         print("[LLM Analyzer] Utilisation de Groq (llama-3.1-8b-instant).", file=sys.stderr)
         result = _call_groq(findings, api_key=groq_key)
-        model_used = "groq/llama-3.1-8b-instant"
+        model_used = "groq/qwen3.8-27b"
     elif openai_key:
         print("[LLM Analyzer] Utilisation d'OpenAI.", file=sys.stderr)
         result = _call_openai(findings, model=model, api_key=openai_key)
