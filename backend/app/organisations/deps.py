@@ -9,7 +9,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..auth.models import Organisation, OrganisationMember
+from ..auth.models import OrganisationMember
 
 # Re-export des constantes de roles pour les modules qui les importent
 OWNER = "owner"

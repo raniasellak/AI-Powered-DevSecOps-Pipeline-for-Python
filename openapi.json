@@ -827,6 +827,16 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -858,6 +868,36 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OfferRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role insuffisant pour cette action (ex. un recruteur qui approuve un paiement, une entreprise qui postule).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable, ou appartenant a une autre organisation : meme reponse dans les deux cas pour ne rien reveler (IDOR, R09).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
                 }
               }
             }
@@ -919,6 +959,26 @@
               }
             }
           },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable, ou appartenant a une autre organisation : meme reponse dans les deux cas pour ne rien reveler (IDOR, R09).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -963,6 +1023,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OfferRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable, ou appartenant a une autre organisation : meme reponse dans les deux cas pour ne rien reveler (IDOR, R09).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
                 }
               }
             }
@@ -1023,6 +1103,46 @@
               }
             }
           },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role insuffisant pour cette action (ex. un recruteur qui approuve un paiement, une entreprise qui postule).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable, ou appartenant a une autre organisation : meme reponse dans les deux cas pour ne rien reveler (IDOR, R09).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Transition d'etat impossible : deja traite, mauvais statut, doublon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1065,6 +1185,46 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OfferRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role insuffisant pour cette action (ex. un recruteur qui approuve un paiement, une entreprise qui postule).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable, ou appartenant a une autre organisation : meme reponse dans les deux cas pour ne rien reveler (IDOR, R09).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Transition d'etat impossible : deja traite, mauvais statut, doublon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
                 }
               }
             }
@@ -1113,6 +1273,46 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OfferRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role insuffisant pour cette action (ex. un recruteur qui approuve un paiement, une entreprise qui postule).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable, ou appartenant a une autre organisation : meme reponse dans les deux cas pour ne rien reveler (IDOR, R09).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Transition d'etat impossible : deja traite, mauvais statut, doublon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
                 }
               }
             }
@@ -1175,6 +1375,46 @@
               }
             }
           },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role insuffisant pour cette action (ex. un recruteur qui approuve un paiement, une entreprise qui postule).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable, ou appartenant a une autre organisation : meme reponse dans les deux cas pour ne rien reveler (IDOR, R09).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Transition d'etat impossible : deja traite, mauvais statut, doublon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1225,6 +1465,36 @@
               }
             }
           },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role insuffisant pour cette action (ex. un recruteur qui approuve un paiement, une entreprise qui postule).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable, ou appartenant a une autre organisation : meme reponse dans les deux cas pour ne rien reveler (IDOR, R09).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1256,6 +1526,26 @@
                   },
                   "type": "array",
                   "title": "Response My Applications Applications Me Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role insuffisant pour cette action (ex. un recruteur qui approuve un paiement, une entreprise qui postule).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
                 }
               }
             }
@@ -1299,6 +1589,46 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MissionRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role insuffisant pour cette action (ex. un recruteur qui approuve un paiement, une entreprise qui postule).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable, ou appartenant a une autre organisation : meme reponse dans les deux cas pour ne rien reveler (IDOR, R09).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Transition d'etat impossible : deja traite, mauvais statut, doublon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
                 }
               }
             }
@@ -1351,6 +1681,46 @@
               }
             }
           },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role insuffisant pour cette action (ex. un recruteur qui approuve un paiement, une entreprise qui postule).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable, ou appartenant a une autre organisation : meme reponse dans les deux cas pour ne rien reveler (IDOR, R09).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Transition d'etat impossible : deja traite, mauvais statut, doublon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1382,6 +1752,16 @@
                   },
                   "type": "array",
                   "title": "Response List Missions Missions Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
                 }
               }
             }
@@ -1425,6 +1805,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MissionRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable, ou appartenant a une autre organisation : meme reponse dans les deux cas pour ne rien reveler (IDOR, R09).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
                 }
               }
             }
@@ -1477,6 +1877,46 @@
               }
             }
           },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role insuffisant pour cette action (ex. un recruteur qui approuve un paiement, une entreprise qui postule).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable, ou appartenant a une autre organisation : meme reponse dans les deux cas pour ne rien reveler (IDOR, R09).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Transition d'etat impossible : deja traite, mauvais statut, doublon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1521,6 +1961,46 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MissionRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role insuffisant pour cette action (ex. un recruteur qui approuve un paiement, une entreprise qui postule).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable, ou appartenant a une autre organisation : meme reponse dans les deux cas pour ne rien reveler (IDOR, R09).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Transition d'etat impossible : deja traite, mauvais statut, doublon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
                 }
               }
             }
@@ -1570,6 +2050,46 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MissionRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role insuffisant pour cette action (ex. un recruteur qui approuve un paiement, une entreprise qui postule).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable, ou appartenant a une autre organisation : meme reponse dans les deux cas pour ne rien reveler (IDOR, R09).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Transition d'etat impossible : deja traite, mauvais statut, doublon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
                 }
               }
             }
@@ -1628,6 +2148,46 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReviewRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifie : jeton absent, invalide ou expire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role insuffisant pour cette action (ex. un recruteur qui approuve un paiement, une entreprise qui postule).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable, ou appartenant a une autre organisation : meme reponse dans les deux cas pour ne rien reveler (IDOR, R09).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Transition d'etat impossible : deja traite, mauvais statut, doublon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorRead"
                 }
               }
             }
@@ -1813,6 +2373,19 @@
           "password"
         ],
         "title": "Body_login_auth_login_post"
+      },
+      "ErrorRead": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorRead"
       },
       "ForgotPasswordRequest": {
         "properties": {

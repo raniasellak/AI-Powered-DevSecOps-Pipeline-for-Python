@@ -20,13 +20,17 @@ from ..auth.deps import get_current_user, require_roles
 from ..auth.models import User
 from ..database import get_db
 from ..organisations.deps import (
+    FINANCE,
+    RECRUITER_ROLES,
     get_membership,
     not_found,
     require_org_role,
+)
+from ..organisations.deps import (
     user_organisation_ids as user_organization_ids,
 )
-from ..organisations.deps import FINANCE, RECRUITER_ROLES
 from . import models, schemas
+from .errors import errors
 
 router = APIRouter(tags=["missions"])
 
@@ -86,7 +90,10 @@ def _load_mission(db: Session, mission_id: uuid.UUID, user: User) -> models.Miss
 
 
 @router.post(
-    "/offers", response_model=schemas.OfferRead, status_code=status.HTTP_201_CREATED
+    "/offers",
+    response_model=schemas.OfferRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=errors(403, 404),
 )
 def create_offer(
     data: schemas.OfferCreate,
@@ -101,7 +108,7 @@ def create_offer(
     return offer
 
 
-@router.get("/offers", response_model=list[schemas.OfferRead])
+@router.get("/offers", response_model=list[schemas.OfferRead], responses=errors())
 def list_published_offers(
     db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ):
@@ -115,7 +122,9 @@ def list_published_offers(
 
 
 @router.get(
-    "/organisations/{organisation_id}/offers", response_model=list[schemas.OfferRead]
+    "/organisations/{organisation_id}/offers",
+    response_model=list[schemas.OfferRead],
+    responses=errors(404),
 )
 def list_organisation_offers(
     organisation_id: uuid.UUID,
@@ -133,7 +142,9 @@ def list_organisation_offers(
     )
 
 
-@router.get("/offers/{offer_id}", response_model=schemas.OfferRead)
+@router.get(
+    "/offers/{offer_id}", response_model=schemas.OfferRead, responses=errors(404)
+)
 def get_offer(
     offer_id: uuid.UUID,
     db: Session = Depends(get_db),
@@ -142,7 +153,11 @@ def get_offer(
     return _load_offer_visible(db, offer_id, user)
 
 
-@router.patch("/offers/{offer_id}", response_model=schemas.OfferRead)
+@router.patch(
+    "/offers/{offer_id}",
+    response_model=schemas.OfferRead,
+    responses=errors(403, 404, 409),
+)
 def update_offer(
     offer_id: uuid.UUID,
     data: schemas.OfferUpdate,
@@ -159,7 +174,11 @@ def update_offer(
     return offer
 
 
-@router.post("/offers/{offer_id}/publish", response_model=schemas.OfferRead)
+@router.post(
+    "/offers/{offer_id}/publish",
+    response_model=schemas.OfferRead,
+    responses=errors(403, 404, 409),
+)
 def publish_offer(
     offer_id: uuid.UUID,
     db: Session = Depends(get_db),
@@ -174,7 +193,11 @@ def publish_offer(
     return offer
 
 
-@router.delete("/offers/{offer_id}", response_model=schemas.OfferRead)
+@router.delete(
+    "/offers/{offer_id}",
+    response_model=schemas.OfferRead,
+    responses=errors(403, 404, 409),
+)
 def cancel_offer(
     offer_id: uuid.UUID,
     db: Session = Depends(get_db),
@@ -199,6 +222,7 @@ def cancel_offer(
     "/offers/{offer_id}/applications",
     response_model=schemas.ApplicationRead,
     status_code=status.HTTP_201_CREATED,
+    responses=errors(403, 404, 409),
 )
 def apply_to_offer(
     offer_id: uuid.UUID,
@@ -226,7 +250,9 @@ def apply_to_offer(
 
 
 @router.get(
-    "/offers/{offer_id}/applications", response_model=list[schemas.ApplicationRead]
+    "/offers/{offer_id}/applications",
+    response_model=list[schemas.ApplicationRead],
+    responses=errors(403, 404),
 )
 def list_offer_applications(
     offer_id: uuid.UUID,
@@ -241,7 +267,11 @@ def list_offer_applications(
     )
 
 
-@router.get("/applications/me", response_model=list[schemas.ApplicationRead])
+@router.get(
+    "/applications/me",
+    response_model=list[schemas.ApplicationRead],
+    responses=errors(403),
+)
 def my_applications(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles("freelance")),
@@ -267,6 +297,7 @@ def _load_application_for_recruiter(
     "/applications/{application_id}/accept",
     response_model=schemas.MissionRead,
     status_code=status.HTTP_201_CREATED,
+    responses=errors(403, 404, 409),
 )
 def accept_application(
     application_id: uuid.UUID,
@@ -315,7 +346,9 @@ def accept_application(
 
 
 @router.post(
-    "/applications/{application_id}/reject", response_model=schemas.ApplicationRead
+    "/applications/{application_id}/reject",
+    response_model=schemas.ApplicationRead,
+    responses=errors(403, 404, 409),
 )
 def reject_application(
     application_id: uuid.UUID,
@@ -336,7 +369,7 @@ def reject_application(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/missions", response_model=list[schemas.MissionRead])
+@router.get("/missions", response_model=list[schemas.MissionRead], responses=errors())
 def list_missions(
     db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ):
@@ -355,7 +388,9 @@ def list_missions(
     )
 
 
-@router.get("/missions/{mission_id}", response_model=schemas.MissionRead)
+@router.get(
+    "/missions/{mission_id}", response_model=schemas.MissionRead, responses=errors(404)
+)
 def get_mission(
     mission_id: uuid.UUID,
     db: Session = Depends(get_db),
@@ -364,7 +399,11 @@ def get_mission(
     return _load_mission(db, mission_id, user)
 
 
-@router.post("/missions/{mission_id}/deliver", response_model=schemas.MissionRead)
+@router.post(
+    "/missions/{mission_id}/deliver",
+    response_model=schemas.MissionRead,
+    responses=errors(403, 404, 409),
+)
 def deliver_mission(
     mission_id: uuid.UUID,
     db: Session = Depends(get_db),
@@ -382,7 +421,11 @@ def deliver_mission(
     return mission
 
 
-@router.post("/missions/{mission_id}/confirm", response_model=schemas.MissionRead)
+@router.post(
+    "/missions/{mission_id}/confirm",
+    response_model=schemas.MissionRead,
+    responses=errors(403, 404, 409),
+)
 def confirm_mission(
     mission_id: uuid.UUID,
     db: Session = Depends(get_db),
@@ -403,7 +446,9 @@ def confirm_mission(
 
 
 @router.post(
-    "/missions/{mission_id}/approve-payment", response_model=schemas.MissionRead
+    "/missions/{mission_id}/approve-payment",
+    response_model=schemas.MissionRead,
+    responses=errors(403, 404, 409),
 )
 def approve_payment(
     mission_id: uuid.UUID,
@@ -441,6 +486,7 @@ def approve_payment(
     "/missions/{mission_id}/review",
     response_model=schemas.ReviewRead,
     status_code=status.HTTP_201_CREATED,
+    responses=errors(403, 404, 409),
 )
 def review_mission(
     mission_id: uuid.UUID,

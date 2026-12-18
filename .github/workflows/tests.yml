@@ -18,7 +18,7 @@ jobs:
         run: pip install -r requirements-dev.txt
 
       - name: Tests (pytest)
-        run: python -m pytest -v
+        run: python -m pytest tests -v
         env:
           JWT_SECRET_KEY: "cle-de-test-ci-uniquement"
           DATABASE_URL: "sqlite:///./test_ci.db"
