@@ -25,6 +25,7 @@
 | Serveur SMTP Gmail | ✅ |
 | Prometheus + Grafana | ✅ |
 | Flutter Frontend | ❌ (hors périmètre P1) |
+| Module missions : offres, candidatures, missions (P2) | ✅ — [missions-p2.md](missions-p2.md), menaces M01 à M12 |
 
 ---
 
@@ -68,3 +69,5 @@
 | R06 — Brute force | T02, T09 |
 | R15 — DoS | T07, T14 |
 | R19 — Fuite données | T08, T10, T11, T12 |
+| R09 — IDOR entre organisations | T04, M07, M08 (module missions) |
+| R02, R07, R10, R11, R12, R15 (module missions) | M01 à M12 — voir [missions-p2.md](missions-p2.md) |

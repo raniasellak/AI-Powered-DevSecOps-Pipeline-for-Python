@@ -507,6 +507,268 @@
                 "protocol": "HTTP",
                 "threats": []
               }
+            },
+            {
+              "type": "tm.Process",
+              "id": "proc-missions",
+              "attrs": {
+                "text": {
+                  "text": "Module missions (P2)"
+                }
+              },
+              "position": {
+                "x": 620,
+                "y": 80
+              },
+              "size": {
+                "width": 160,
+                "height": 60
+              },
+              "angle": 0,
+              "z": 14,
+              "data": {
+                "type": "tm.Process",
+                "name": "Module missions (P2)",
+                "description": "Offres, candidatures, missions et avis (backend/app/missions). Détail : missions-p2.md.",
+                "outOfScope": false,
+                "reasonOutOfScope": "",
+                "handlesCardPayment": false,
+                "handlesGoodsOrServices": true,
+                "isWebApplication": true,
+                "privilegeLevel": "application",
+                "threats": [
+                  {
+                    "id": "M01",
+                    "title": "Usurpation d'un freelance (postuler, livrer à sa place)",
+                    "type": "Spoofing",
+                    "status": "Mitigated",
+                    "severity": "High",
+                    "description": "Un freelance envoie le freelance_id d'un autre pour postuler ou livrer à sa place.",
+                    "mitigation": "Identité prise uniquement du JWT ; freelance_id absent des schémas d'entrée ; deliver vérifie mission.freelance_id == user.id. Tests : test_seul_le_freelance_de_la_mission_la_livre, test_champs_non_prevus_refuses.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 15,
+                    "score": ""
+                  },
+                  {
+                    "id": "M02",
+                    "title": "Montant de la mission modifié après acceptation",
+                    "type": "Tampering",
+                    "status": "Mitigated",
+                    "severity": "Critical",
+                    "description": "L'entreprise ou le freelance modifie le montant convenu avant facturation.",
+                    "mitigation": "Montant copié de la candidature acceptée, aucune route ne le modifie ; Numeric(10,2) et CHECK amount > 0. Tests : test_montant_de_la_mission_fige, test_montant_invalide_refuse.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 16,
+                    "score": ""
+                  },
+                  {
+                    "id": "M03",
+                    "title": "Mass assignment (status, organization_id, freelance_id)",
+                    "type": "Tampering",
+                    "status": "Mitigated",
+                    "severity": "High",
+                    "description": "Injection de champs non prévus pour publier sans transition ou déplacer une offre vers une autre organisation.",
+                    "mitigation": "extra=forbid sur tous les schémas d'entrée (422). Test : test_champs_non_prevus_refuses.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 17,
+                    "score": ""
+                  },
+                  {
+                    "id": "M04",
+                    "title": "Cycle de vie contourné (confirmer avant livraison, avis avant paiement)",
+                    "type": "Tampering",
+                    "status": "Mitigated",
+                    "severity": "High",
+                    "description": "Appel d'une transition hors ordre pour sauter une étape.",
+                    "mitigation": "Chaque transition vérifie le statut courant (409). Tests : test_approbation_impossible_avant_confirmation, test_avis_refuse_avant_paiement, test_pas_de_candidature_sur_un_brouillon.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 18,
+                    "score": ""
+                  },
+                  {
+                    "id": "M05",
+                    "title": "Concurrence : deux missions pour une offre, candidatures en double",
+                    "type": "Tampering",
+                    "status": "Mitigated",
+                    "severity": "Medium",
+                    "description": "Deux acceptations simultanées ou une double candidature.",
+                    "mitigation": "Contraintes UNIQUE en base (missions.offer_id, missions.application_id, applications(offer_id, freelance_id)) ; IntegrityError convertie en 409. Tests : test_une_seule_mission_par_offre, test_candidature_en_double_refusee.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 19,
+                    "score": ""
+                  },
+                  {
+                    "id": "M06",
+                    "title": "Nier avoir confirmé une mission ou approuvé un paiement",
+                    "type": "Repudiation",
+                    "status": "Open",
+                    "severity": "Medium",
+                    "description": "En cas de litige, un recruteur ou un membre finance nie son action.",
+                    "mitigation": "Partiel : confirmed_by_id, confirmed_at, payment_approved_by_id enregistrés. À faire : payment_approved_at et transitions dans le journal d'audit chaîné (P3).",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 20,
+                    "score": ""
+                  },
+                  {
+                    "id": "M07",
+                    "title": "IDOR entre organisations (R09)",
+                    "type": "Information disclosure",
+                    "status": "Mitigated",
+                    "severity": "Critical",
+                    "description": "L'entreprise B lit ou modifie une offre, candidature ou mission de A via son identifiant.",
+                    "mitigation": "Appartenance vérifiée sur chaque route ; 404 identique pour inexistant et étranger ; UUID v4. Tests : test_b_ne_voit_pas_la_mission_de_a, test_identifiant_inexistant_et_identifiant_d_autrui_meme_reponse (+7).",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 21,
+                    "score": ""
+                  },
+                  {
+                    "id": "M08",
+                    "title": "Fuite de brouillons, candidatures ou missions d'autrui",
+                    "type": "Information disclosure",
+                    "status": "Mitigated",
+                    "severity": "High",
+                    "description": "Un freelance lit les brouillons d'une entreprise ou les candidatures et montants des concurrents.",
+                    "mitigation": "Brouillons réservés aux membres ; candidatures réservées aux recruteurs de l'organisation ; /applications/me ; pas d'e-mail exposé. Tests : test_brouillon_d_une_autre_organisation_introuvable, test_un_autre_freelance_ne_voit_pas_la_mission.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 22,
+                    "score": ""
+                  },
+                  {
+                    "id": "M09",
+                    "title": "Un recruteur approuve lui-même le paiement",
+                    "type": "Elevation of privilege",
+                    "status": "Mitigated",
+                    "severity": "Critical",
+                    "description": "Celui qui recrute et confirme approuve aussi le paiement (séparation des rôles).",
+                    "mitigation": "approve-payment réservé à finance, refusé au client et à confirmed_by_id ; finance ne recrute ni ne confirme. Tests : test_recruteur_ne_peut_pas_approuver_le_paiement, test_finance_ne_peut_ni_recruter_ni_confirmer.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 23,
+                    "score": ""
+                  },
+                  {
+                    "id": "M10",
+                    "title": "S'attribuer un rôle (owner, entreprise qui postule)",
+                    "type": "Elevation of privilege",
+                    "status": "Mitigated",
+                    "severity": "High",
+                    "description": "Un owner invite un complice en owner ; un compte entreprise postule à une offre.",
+                    "mitigation": "Invitation limitée à manager/finance ; owner réservé au créateur ; postuler exige le rôle freelance. Tests : test_owner_non_attribuable, test_une_entreprise_ne_peut_pas_postuler.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 24,
+                    "score": ""
+                  },
+                  {
+                    "id": "M11",
+                    "title": "Listes sans pagination",
+                    "type": "Denial of service",
+                    "status": "Open",
+                    "severity": "Medium",
+                    "description": "GET /offers, /missions, /applications/me renvoient toute la table à chaque appel.",
+                    "mitigation": "À faire : limit/offset plafonné (100) sur les 4 routes de liste, plus le rate limiting global (T07).",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 25,
+                    "score": ""
+                  },
+                  {
+                    "id": "M12",
+                    "title": "Paiement sans approbation finance via le module factures",
+                    "type": "Elevation of privilege",
+                    "status": "Open",
+                    "severity": "High",
+                    "description": "mark_invoice_paid (P3, webhook P4) passe la mission à paid sans payment_approved_by_id, contournant M09.",
+                    "mitigation": "À faire (P3/P4) : refuser une mission d'organisation non approuvée dans mark_invoice_paid, avec test. Relevé en review de la PR #17.",
+                    "modelType": "STRIDE",
+                    "new": false,
+                    "number": 26,
+                    "score": ""
+                  }
+                ]
+              }
+            },
+            {
+              "type": "tm.Flow",
+              "id": "flow-api-missions",
+              "attrs": {
+                "text": {
+                  "text": "Routes /offers, /missions"
+                }
+              },
+              "position": {
+                "x": 515,
+                "y": 160
+              },
+              "size": {
+                "width": 10,
+                "height": 10
+              },
+              "angle": 0,
+              "z": 15,
+              "source": {
+                "id": "proc-api"
+              },
+              "target": {
+                "id": "proc-missions"
+              },
+              "vertices": [],
+              "data": {
+                "type": "tm.Flow",
+                "name": "Routes offres / candidatures / missions",
+                "description": "Requête authentifiée (JWT) routée vers le module ; rôle lu en base (organisation_members.org_role).",
+                "outOfScope": false,
+                "reasonOutOfScope": "",
+                "isEncrypted": false,
+                "isPublicNetwork": false,
+                "protocol": "In-process",
+                "threats": []
+              }
+            },
+            {
+              "type": "tm.Flow",
+              "id": "flow-missions-db",
+              "attrs": {
+                "text": {
+                  "text": "SQL ORM (missions)"
+                }
+              },
+              "position": {
+                "x": 690,
+                "y": 170
+              },
+              "size": {
+                "width": 10,
+                "height": 10
+              },
+              "angle": 0,
+              "z": 16,
+              "source": {
+                "id": "proc-missions"
+              },
+              "target": {
+                "id": "store-db"
+              },
+              "vertices": [],
+              "data": {
+                "type": "tm.Flow",
+                "name": "SQL ORM (missions)",
+                "description": "Tables offers, applications, missions, reviews ; contraintes UNIQUE et CHECK.",
+                "outOfScope": false,
+                "reasonOutOfScope": "",
+                "isEncrypted": false,
+                "isPublicNetwork": false,
+                "protocol": "SQLite",
+                "threats": []
+              }
             }
           ]
         },
