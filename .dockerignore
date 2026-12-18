@@ -1,0 +1,8 @@
+# Contexte de build de backend/Dockerfile = racine du dépôt.
+# Liste blanche : seuls les fichiers utiles à l'image sont envoyés à Docker
+# (jamais .env, .git, le frontend, les tests ni les sauvegardes).
+*
+!requirements.txt
+!backend/app/
+**/__pycache__
+**/*.pyc

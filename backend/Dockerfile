@@ -5,10 +5,12 @@ RUN addgroup --system app && adduser --system --ingroup app app
 
 WORKDIR /app
 
+# Contexte de build = racine du dépôt (un seul fichier requirements.txt, à la racine) :
+#   docker build -f backend/Dockerfile .
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+COPY backend/app ./app
 RUN chown -R app:app /app
 USER app
 
