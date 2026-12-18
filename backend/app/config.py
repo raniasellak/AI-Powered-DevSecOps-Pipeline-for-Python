@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,6 +35,8 @@ class Settings(BaseSettings):
     payment_currency: str = "EUR"  # PayPal ne prend pas le MAD
     payment_return_url: str = "http://localhost:3000/paiement/retour"
     payment_cancel_url: str = "http://localhost:3000/paiement/annule"
+    # A partir de ce montant, un 2e membre finance doit approuver (4 yeux)
+    payment_double_validation_threshold: Decimal = Decimal(10000)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

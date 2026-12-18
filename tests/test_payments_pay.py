@@ -65,7 +65,7 @@ def _member(db, user, org, role):
 
 @pytest.fixture
 def world(client):
-    """Entreprise A (manager + finance), entreprise B, un freelance, une mission
+    """Entreprise A (manager + 2 finance), entreprise B, un freelance, une mission
     confirmee et approuvee de 1800.00."""
     with SessionLocal() as db:
         org_a, org_b = Organization(name="A"), Organization(name="B")
@@ -73,10 +73,12 @@ def world(client):
         db.flush()
         manager = _user(db, "manager@a.com")
         finance = _user(db, "finance@a.com")
+        finance2 = _user(db, "finance2@a.com")
         finance_b = _user(db, "finance@b.com")
         freelance = _user(db, "freelance@x.com", "freelance")
         _member(db, manager, org_a, MANAGER)
         _member(db, finance, org_a, FINANCE)
+        _member(db, finance2, org_a, FINANCE)
         _member(db, finance_b, org_b, FINANCE)
         mission = mission_models.Mission(
             title="Logo",
@@ -93,6 +95,7 @@ def world(client):
         users = {
             "manager": manager,
             "finance": finance,
+            "finance2": finance2,
             "finance_b": finance_b,
             "freelance": freelance,
         }
@@ -216,6 +219,66 @@ def test_paypal_en_panne_puis_nouvel_essai(client, world, paypal):
 
     paypal.down = False
     assert _pay(client, world).status_code == 201
+
+
+# --- Double validation au-dessus du seuil --------------------------------
+
+BIG_AMOUNT = Decimal("10000.00")  # egal au seuil par defaut : deja concerne
+
+
+def _second_approval(client, world, who="finance2"):
+    return client.post(
+        f"/missions/{world['mission']}/second-approval", headers=world[who]
+    )
+
+
+def test_gros_montant_sans_deuxieme_accord_refuse(client, world, paypal):
+    _update_mission(world, amount=BIG_AMOUNT)
+    r = _pay(client, world)
+    assert r.status_code == 409
+    assert "deuxieme accord" in r.json()["detail"]
+    assert paypal.calls == []
+
+
+def test_gros_montant_avec_deuxieme_accord_paye(client, world, paypal):
+    _update_mission(world, amount=BIG_AMOUNT)
+    r = _second_approval(client, world)
+    assert r.status_code == 201, r.text
+    assert _pay(client, world).status_code == 201
+    assert paypal.calls[0]["amount"] == BIG_AMOUNT
+
+
+def test_meme_personne_ne_donne_pas_les_deux_accords(client, world, paypal):
+    _update_mission(world, amount=BIG_AMOUNT)
+    # "finance" a deja donne le premier accord
+    assert _second_approval(client, world, "finance").status_code == 403
+    assert _pay(client, world).status_code == 409
+
+
+def test_deuxieme_accord_une_seule_fois(client, world, paypal):
+    _update_mission(world, amount=BIG_AMOUNT)
+    assert _second_approval(client, world).status_code == 201
+    assert _second_approval(client, world).status_code == 409
+
+
+def test_deuxieme_accord_inutile_sous_le_seuil(client, world, paypal):
+    assert _second_approval(client, world).status_code == 409
+
+
+def test_deuxieme_accord_sans_premier_accord_refuse(client, world, paypal):
+    _update_mission(world, amount=BIG_AMOUNT, payment_approved_by_id=None)
+    assert _second_approval(client, world).status_code == 409
+
+
+@pytest.mark.parametrize("who, code", [("manager", 403), ("finance_b", 404)])
+def test_deuxieme_accord_reserve_a_la_finance(client, world, paypal, who, code):
+    _update_mission(world, amount=BIG_AMOUNT)
+    assert _second_approval(client, world, who).status_code == code
+
+
+def test_seuil_reglable(client, world, paypal, monkeypatch):
+    monkeypatch.setattr(settings, "payment_double_validation_threshold", Decimal(1000))
+    assert _pay(client, world).status_code == 409  # 1800 >= 1000
 
 
 # --- Client PayPal (requetes HTTP simulees) ------------------------------

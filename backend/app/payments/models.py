@@ -84,3 +84,22 @@ class Payment(Base):
     captured_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+
+class SecondApproval(Base):
+    """Deuxieme accord finance pour les gros montants (principe des 4 yeux).
+
+    Le premier accord est Mission.payment_approved_by_id (module P2).
+    """
+
+    __tablename__ = "payment_second_approvals"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    # Un seul deuxieme accord par mission
+    mission_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("missions.id"), unique=True
+    )
+    approved_by_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow
+    )
