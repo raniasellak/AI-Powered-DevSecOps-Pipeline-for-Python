@@ -6,12 +6,17 @@ Regles de securite :
 - le montant vient de la mission en base : le client n'envoie aucun montant ;
 - un seul paiement ouvert par mission : un double clic renvoie le meme ;
 - au-dessus du seuil, un 2e membre finance, different du 1er, doit approuver ;
-- la mission ne devient "paid" qu'au webhook PayPal signe (etape suivante).
+- la mission ne devient "paid" qu'au webhook PayPal signe, verifie aupres
+  de PayPal, recent, jamais traite deux fois, et au bon montant.
 """
 
+import json
+import logging
 import uuid
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -26,6 +31,7 @@ from ..organizations.models import FINANCE
 from . import models, paypal_client, schemas
 
 router = APIRouter(tags=["payments"])
+logger = logging.getLogger(__name__)
 
 PAYABLE_STATUSES = (mission_models.MISSION_CONFIRMED, mission_models.MISSION_INVOICED)
 
@@ -176,3 +182,147 @@ def pay_mission(
     db.commit()
     db.refresh(payment)
     return payment
+
+
+# ---------------------------------------------------------------------------
+# Webhook PayPal : seule source de verite pour "paye"
+# ---------------------------------------------------------------------------
+
+MAX_WEBHOOK_BYTES = 64 * 1024
+# Un message signe plus vieux que cela est refuse (rejeu d'un vieux message)
+MAX_WEBHOOK_AGE = timedelta(minutes=15)
+EVENT_APPROVED = "CHECKOUT.ORDER.APPROVED"
+EVENT_CAPTURED = "PAYMENT.CAPTURE.COMPLETED"
+EVENTS_FAILED = ("PAYMENT.CAPTURE.DENIED", "PAYMENT.CAPTURE.DECLINED")
+
+
+def _bad_webhook(reason: str) -> HTTPException:
+    # Raison journalisee pour la supervision, jamais renvoyee a l'emetteur
+    logger.warning("Webhook PayPal refuse : %s", reason)
+    return HTTPException(status.HTTP_400_BAD_REQUEST, "Webhook invalide.")
+
+
+async def _raw_body(request: Request) -> bytes:
+    # Corps brut : PayPal verifie la signature sur les octets exacts
+    body = await request.body()
+    if len(body) > MAX_WEBHOOK_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Webhook trop gros.")
+    return body
+
+
+def _check_recent(transmission_time: str) -> None:
+    try:
+        sent_at = datetime.fromisoformat(transmission_time)
+    except ValueError:
+        raise _bad_webhook("date de transmission illisible") from None
+    if sent_at.tzinfo is None:
+        raise _bad_webhook("date de transmission sans fuseau")
+    if abs(datetime.now(UTC) - sent_at) > MAX_WEBHOOK_AGE:
+        raise _bad_webhook("message trop ancien ou date dans le futur")
+
+
+def _payment_for_order(db: Session, order_id: str | None) -> models.Payment | None:
+    if not order_id:
+        return None
+    return db.scalar(
+        select(models.Payment).where(models.Payment.paypal_order_id == order_id)
+    )
+
+
+def _capture_order_id(resource: dict) -> str | None:
+    """Commande PayPal liee a une capture (resource.supplementary_data)."""
+    related = (resource.get("supplementary_data") or {}).get("related_ids") or {}
+    return related.get("order_id")
+
+
+def _on_order_approved(db: Session, resource: dict) -> None:
+    """Le payeur a valide : on encaisse (la confirmation suit par webhook)."""
+    payment = _payment_for_order(db, resource.get("id"))
+    if payment is None or payment.status != models.PAYMENT_PENDING:
+        return
+    # Cle distincte de la creation : une capture rejouee n'encaisse qu'une fois
+    paypal_client.capture_order(
+        order_id=payment.paypal_order_id,
+        request_id=f"{payment.idempotency_key}-capture",
+    )
+
+
+def _on_capture_completed(db: Session, resource: dict) -> None:
+    payment = _payment_for_order(db, _capture_order_id(resource))
+    if payment is None or payment.status != models.PAYMENT_PENDING:
+        return
+    amount = resource.get("amount") or {}
+    try:
+        paid = Decimal(amount.get("value", ""))
+    except ArithmeticError:
+        paid = None
+    if paid != payment.amount or amount.get("currency_code") != payment.currency:
+        # Montant encaisse different de la mission : jamais marque paye
+        logger.warning("Montant PayPal incoherent pour le paiement %s", payment.id)
+        payment.status = models.PAYMENT_FAILED
+        return
+    now = datetime.now(UTC)
+    payment.status = models.PAYMENT_CAPTURED
+    payment.captured_at = now
+    mission = db.get(mission_models.Mission, payment.mission_id)
+    mission.status = mission_models.MISSION_PAID
+    mission.paid_at = now
+
+
+def _on_capture_failed(db: Session, resource: dict) -> None:
+    payment = _payment_for_order(db, _capture_order_id(resource))
+    if payment is not None and payment.status == models.PAYMENT_PENDING:
+        payment.status = models.PAYMENT_FAILED
+
+
+@router.post("/payments/paypal/webhook", include_in_schema=False)
+def paypal_webhook(
+    request: Request,
+    raw_body: bytes = Depends(_raw_body),
+    db: Session = Depends(get_db),
+):
+    """Appele par PayPal (pas de JWT) : l'authenticite vient de la signature."""
+    headers = {
+        h: request.headers.get(h) for h in paypal_client.WEBHOOK_HEADERS.values()
+    }
+    if not all(headers.values()):
+        raise _bad_webhook("en-tetes de signature manquants")
+    _check_recent(headers["paypal-transmission-time"])
+    try:
+        authentic = paypal_client.verify_webhook(headers=headers, raw_body=raw_body)
+    except paypal_client.PayPalError:
+        # 5xx : PayPal renverra le webhook plus tard
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY, "Service de paiement indisponible."
+        ) from None
+    if not authentic:
+        raise _bad_webhook("signature refusee par PayPal")
+
+    event = json.loads(raw_body)
+    event_id, event_type = event.get("id"), event.get("event_type", "")
+    if not event_id:
+        raise _bad_webhook("evenement sans identifiant")
+    # Anti-rejeu : l'evenement est enregistre dans la meme transaction
+    db.add(models.WebhookEvent(event_id=event_id, event_type=event_type[:64]))
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        return {"status": "deja traite"}
+
+    resource = event.get("resource") or {}
+    try:
+        if event_type == EVENT_APPROVED:
+            _on_order_approved(db, resource)
+        elif event_type == EVENT_CAPTURED:
+            _on_capture_completed(db, resource)
+        elif event_type in EVENTS_FAILED:
+            _on_capture_failed(db, resource)
+    except paypal_client.PayPalError:
+        # Rien n'est enregistre : PayPal renverra l'evenement
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY, "Service de paiement indisponible."
+        ) from None
+    db.commit()
+    return {"status": "ok"}

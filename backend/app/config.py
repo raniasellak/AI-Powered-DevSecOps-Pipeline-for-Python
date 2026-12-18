@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     paypal_client_id: str = ""
     paypal_client_secret: str = ""
     paypal_base_url: str = "https://api-m.sandbox.paypal.com"
+    # Developer Dashboard > app > Webhooks : sert a verifier les signatures
+    paypal_webhook_id: str = ""
     payment_currency: str = "EUR"  # PayPal ne prend pas le MAD
     payment_return_url: str = "http://localhost:3000/paiement/retour"
     payment_cancel_url: str = "http://localhost:3000/paiement/annule"

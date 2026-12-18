@@ -103,3 +103,20 @@ class SecondApproval(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow
     )
+
+
+class WebhookEvent(Base):
+    """Evenements PayPal deja traites (anti-rejeu).
+
+    Un meme evenement renvoye par PayPal ou rejoue par un attaquant
+    bute sur la contrainte unique et n'est jamais traite deux fois.
+    """
+
+    __tablename__ = "paypal_webhook_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    event_id: Mapped[str] = mapped_column(String(64), unique=True)
+    event_type: Mapped[str] = mapped_column(String(64))
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow
+    )
