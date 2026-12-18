@@ -60,7 +60,7 @@ jobs:
       - name: Installer les dépendances
         run: |
           pip install -r requirements.txt
-          pip install bandit semgrep pip-audit
+          pip install bandit semgrep pip-audit groq openai
 
       - name: Créer le dossier reports
         run: mkdir -p reports
@@ -103,7 +103,7 @@ jobs:
         env:
           JWT_SECRET_KEY: "cle-de-test-ci"
           DATABASE_URL: "sqlite:///./test_ci.db"
-          # La clé OpenAI est optionnelle — mode fallback si absente
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
       # ── Lire et afficher le rapport LLM ───────────────────────────────────
