@@ -335,6 +335,9 @@ def mark_invoice_paid(invoice_id: uuid.UUID, db: Session) -> Invoice:
     - Idempotent : un webhook rejoué ou un double clic ne crée ni second
       passage à « paid », ni seconde ligne d'audit, ni seconde preuve.
     - Refuse si la mission n'est pas au statut « invoiced ».
+    - Refuse si aucun membre « finance » n'a approuvé le paiement
+      (payment_approved_by_id vide) : sinon le webhook contournerait la
+      séparation des rôles recruteur / finance (menace M12, risque R10).
     - Ancre le hash de la facture (preuve blockchain) et journalise l'action.
     """
     invoice = db.query(Invoice).filter(Invoice.id == invoice_id).first()
@@ -355,6 +358,8 @@ def mark_invoice_paid(invoice_id: uuid.UUID, db: Session) -> Invoice:
         return invoice  # déjà traité : rejeu ignoré
     if mission.status != "invoiced":
         raise ValueError("La mission doit être facturée avant d'être payée")
+    if mission.payment_approved_by_id is None:
+        raise ValueError("Paiement non approuvé par la finance")
 
     mission.status = "paid"
     mission.paid_at = datetime.now(UTC)

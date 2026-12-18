@@ -101,13 +101,20 @@ def client_user(db):
 
 
 @pytest.fixture
-def confirmed_mission(db, freelance, client_user):
+def finance_user(db):
+    return _user(db, "finance@test.com")
+
+
+@pytest.fixture
+def confirmed_mission(db, freelance, client_user, finance_user):
+    """Mission confirmée dont le paiement a été approuvé par la finance."""
     mission = Mission(
         title="Test mission",
         amount=1000.00,
         freelance_id=freelance.id,
         client_id=client_user.id,
         status="confirmed",
+        payment_approved_by_id=finance_user.id,
     )
     db.add(mission)
     db.commit()
@@ -347,6 +354,25 @@ def test_mark_invoice_paid_unknown_invoice_is_rejected(db):
     """Un identifiant de facture inconnu est refusé."""
     with pytest.raises(ValueError, match="introuvable"):
         mark_invoice_paid(uuid.uuid4(), db)
+
+
+def test_mark_invoice_paid_requires_finance_approval(db, confirmed_mission):
+    """M12 : mission facturée mais non approuvée par la finance -> paiement refusé."""
+    invoice = create_invoice_for_mission(confirmed_mission.id, db)
+    db.query(Mission).filter(Mission.id == confirmed_mission.id).update(
+        {"payment_approved_by_id": None}
+    )
+    db.commit()
+
+    with pytest.raises(ValueError, match="approuvé par la finance"):
+        mark_invoice_paid(invoice.id, db)
+
+    mission = db.get(Mission, confirmed_mission.id)
+    db.refresh(mission)
+    assert mission.status == "invoiced"
+    assert mission.paid_at is None
+    assert db.query(AuditLog).filter(AuditLog.action == "invoice.paid").count() == 0
+    assert db.query(BlockchainProof).filter(BlockchainProof.invoice_id == invoice.id).count() == 0
 
 
 def test_mark_invoice_paid_requires_invoiced_mission(db, confirmed_mission):

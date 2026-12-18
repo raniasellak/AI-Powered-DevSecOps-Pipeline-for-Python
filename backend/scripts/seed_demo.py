@@ -32,13 +32,16 @@ def main() -> None:
                          password_hash=hash_password("demo-password-123"), is_email_verified=True)
         client = User(email="client.demo@example.com", role="freelance",
                       password_hash=hash_password("demo-password-123"), is_email_verified=True)
-        db.add_all([freelance, client])
+        finance = User(email="finance.demo@example.com", role="freelance",
+                       password_hash=hash_password("demo-password-123"), is_email_verified=True)
+        db.add_all([freelance, client, finance])
         db.commit()
 
         for i, amount in enumerate([1500.00, 2000.00, 750.50]):
             mission = Mission(title=f"Mission démo {i + 1}", description="Données de test",
                               amount=amount, freelance_id=freelance.id,
-                              client_id=client.id, status="confirmed")
+                              client_id=client.id, status="confirmed",
+                              payment_approved_by_id=finance.id)  # approbation finance (M12)
             db.add(mission)
             db.commit()
             log_action(freelance.id, "mission.created", "mission", str(mission.id), db)
