@@ -75,7 +75,13 @@ def _load_mission(db: Session, mission_id: uuid.UUID, user: User) -> models.Miss
     mission = db.get(models.Mission, mission_id)
     if mission is None:
         raise not_found()
-    return mission
+    if mission.freelance_id == user.id:
+        return mission
+    if mission.organization_id is not None and get_membership(
+        db, user.id, mission.organization_id
+    ):
+        return mission
+    raise not_found()
 
 
 # ---------------------------------------------------------------------------
