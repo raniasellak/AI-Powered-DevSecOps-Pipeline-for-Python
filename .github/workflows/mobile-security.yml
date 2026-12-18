@@ -21,8 +21,12 @@ permissions:
   contents: read
 
 env:
-  # Mode rapport. Passer à "true" pour bloquer dès qu'une alerte "high" est trouvée.
-  MOBSF_BLOCKING: "false"
+  # Quality gate bloquant : la CI échoue dès qu'une alerte "high" est trouvée.
+  # Repasser à "false" (mode rapport) seulement le temps de corriger, avec un ticket.
+  MOBSF_BLOCKING: "true"
+  # Android 10 (API 29) : en dessous, MobSF signale une version d'Android non corrigée
+  # (high sous l'API 26, warning de 26 à 28).
+  ANDROID_MIN_SDK: "29"
   # v4.7.1
   MOBSF_IMAGE: opensecurity/mobile-security-framework-mobsf@sha256:1b45341273da0e3e520a979903b5c75a5814d165e31e3093fe20540ae70dec96
 
@@ -63,17 +67,50 @@ jobs:
           cache: true
 
       # Le projet est web pour l'instant : le dossier android/ est généré dans la CI
-      # s'il n'est pas versionné. L'APK est alors signé avec la clé de debug.
+      # s'il n'est pas versionné, puis le minSdk est relevé à ANDROID_MIN_SDK.
       - name: Build APK
         if: steps.app.outputs.found == 'true'
         working-directory: frontend
         run: |
+          set -euo pipefail
           if [ ! -d android ]; then
             name=$(sed -n 's/^name:[[:space:]]*\([A-Za-z0-9_]*\).*/\1/p' pubspec.yaml)
             flutter create --platforms=android --org ma.invoicepay --project-name "$name" .
           fi
+          gradle=android/app/build.gradle.kts
+          [ -f "$gradle" ] || gradle=android/app/build.gradle
+          sed -i -E \
+            -e "s/^([[:space:]]*minSdk[[:space:]]*=[[:space:]]*).*/\1$ANDROID_MIN_SDK/" \
+            -e "s/^([[:space:]]*minSdkVersion[[:space:]]+).*/\1$ANDROID_MIN_SDK/" \
+            "$gradle"
+          if ! grep -Eq "minSdk(Version)?[[:space:]=]+$ANDROID_MIN_SDK\b" "$gradle"; then
+            echo "::error::minSdk introuvable dans $gradle."
+            exit 1
+          fi
           flutter pub get
           flutter build apk --release
+
+      # Flutter signe l'APK de release avec la clé de debug (CN=Android Debug), que MobSF
+      # classe en high. L'APK est re-signé avec une clé jetable créée pour ce run : il sert
+      # uniquement à l'analyse et n'est pas distribué. La clé de publication, quand elle
+      # existera, sera fournie par un secret GitHub et jamais versionnée.
+      - name: Sign APK with an ephemeral key
+        if: steps.app.outputs.found == 'true'
+        run: |
+          set -euo pipefail
+          apk=frontend/build/app/outputs/flutter-apk/app-release.apk
+          dir=$(mktemp -d)
+          pass=$(openssl rand -hex 24)
+          echo "::add-mask::$pass"
+          keytool -genkeypair -noprompt -keystore "$dir/ci.jks" -alias ci \
+            -keyalg RSA -keysize 3072 -validity 30 \
+            -dname "CN=InvoicePay CI, O=InvoicePay, C=MA" \
+            -storepass "$pass" -keypass "$pass"
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$apksigner" sign --ks "$dir/ci.jks" --ks-key-alias ci \
+            --ks-pass "pass:$pass" --key-pass "pass:$pass" "$apk"
+          "$apksigner" verify --print-certs "$apk" | grep -i "certificate DN"
+          rm -rf "$dir"
 
       - name: MobSF - Static analysis of the APK
         if: steps.app.outputs.found == 'true'
@@ -116,6 +153,8 @@ jobs:
             echo "Score de sécurité : $score/100 - alertes high : $high"
             jq -r '.high[] | "- \(.title)"' reports/mobsf-scorecard.json
           } >> "$GITHUB_STEP_SUMMARY"
+          # Une annotation par alerte : visible sur la PR sans ouvrir les logs.
+          jq -r '.high[] | "::warning title=MobSF high::\(.title)"' reports/mobsf-scorecard.json
           if [ "$high" -gt 0 ]; then
             if [ "$MOBSF_BLOCKING" = true ]; then
               echo "::error::MobSF : $high alerte(s) high."

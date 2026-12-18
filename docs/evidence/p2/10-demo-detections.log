@@ -1,0 +1,46 @@
+# Démonstration : la pipeline bloque des failles volontaires
+# PR #23 (brouillon, jamais fusionnée), branche demo/pipeline-bloque-faille
+# Exécution rouge : commit 51bcc47, run « InvoicePay DevSecOps Pipeline » #33, 18/12/2026
+# Extraits des journaux GitHub Actions ; l'adresse e-mail de l'auteur est masquée.
+
+## 1. Gitleaks — secret écrit en dur (pratique #4, #8)
+gitleaks detect --redact -v --exit-code=2 ... 1339601^..51bcc47
+Finding:     WEBHOOK_SIGNING_SECRET = "REDACTED"
+RuleID:      generic-api-key
+Entropy:     4.914866
+File:        backend/app/missions/webhooks.py
+Line:        7
+Commit:      1339601fe4f54538d9b5d0255c5718cfeeb42455
+INF 4 commits scanned.
+WRN leaks found: 1
+=> job « Gitleaks - Secret Scanning » en échec (7 s)
+
+## 2. Pytest — IDOR réintroduit dans _load_mission (pratique #3, R09)
+FAILED tests/test_missions_security.py::test_b_ne_voit_pas_la_mission_de_a - AssertionError: assert 200 == 404
+FAILED tests/test_missions_security.py::test_un_autre_freelance_ne_voit_pas_la_mission - AssertionError: assert 200 == 404
+FAILED tests/test_missions_security.py::test_identifiant_inexistant_et_identifiant_d_autrui_meme_reponse - assert 404 == 200
+================== 3 failed, 109 passed, 1 warning in 36.95s ===================
+##[error]Process completed with exit code 1.
+
+## 3. Bandit — SAST (pratique #1)
+Rapport JSON publié en artefact ; mêmes alertes reproduites en local avec bandit 1.9.4 :
+B608 MEDIUM backend/app/missions/router.py:114 Possible SQL injection vector through string-based query construction.
+B105 LOW    backend/app/missions/webhooks.py:7 Possible hardcoded password: 'REDACTED'
+##[error]Process completed with exit code 1.
+
+## 4. Semgrep — SAST (pratique #1), p/python + p/owasp-top-ten, --error
+Ran 157 rules on 24 files: 1 finding.
+ • Findings: 1 (1 blocking)
+##[error]Process completed with exit code 1.
+
+## 5. pip-audit — dépendance vulnérable (pratique #4, R13)
+python -m pip_audit -r requirements-dev.txt -f json -o reports/pip-audit-report.json
+Found 10 known vulnerabilities in 1 package
+##[error]Process completed with exit code 1.
+(en local : jinja2 3.1.2 -> PYSEC-2026-1471 à 1475, corrigées entre 3.1.3 et 3.1.6)
+
+## Ruff — contrôle témoin
+All checks passed!   (aucune faille de style : le rouge vient uniquement des failles de sécurité)
+
+## Résultat sur la PR
+5 failing, 1 skipped checks — « Merging is blocked due to failing merge requirements »
