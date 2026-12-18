@@ -6,7 +6,7 @@ import '../widgets/ip_widgets.dart';
 import 'login_screen.dart';
 import 'reset_password_screen.dart';
 
-const String _base = 'http://localhost:8000';
+import '../services/api_service.dart' show baseUrl;
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -25,7 +25,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() { _loading = true; _error = null; });
     try {
-      final r = await http.post(Uri.parse('$_base/auth/forgot-password'),
+      final r = await http.post(Uri.parse('${baseUrl}/auth/forgot-password'),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({'email': _emailCtrl.text.trim()}));
       if (r.statusCode == 200) setState(() => _sent = true);
@@ -159,3 +159,4 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     ));
   }
 }
+
