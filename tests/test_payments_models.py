@@ -78,6 +78,16 @@ def test_meme_commande_paypal_refusee(db):
         db.commit()
 
 
+def test_un_seul_paiement_ouvert_par_mission(db):
+    mission_id = uuid.uuid4()
+    db.add(_payment(mission_id=mission_id, status="failed"))
+    db.add(_payment(mission_id=mission_id))  # un echec ne bloque pas un nouvel essai
+    db.commit()
+    db.add(_payment(mission_id=mission_id))
+    with pytest.raises(IntegrityError):
+        db.commit()
+
+
 @pytest.mark.parametrize(
     "overrides", [{"status": "paid-by-hacker"}, {"fraud_score": 101}]
 )

@@ -13,11 +13,13 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
     Text,
     Uuid,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -28,6 +30,8 @@ PAYMENT_PENDING = "pending"  # commande PayPal creee, en attente du payeur
 PAYMENT_CAPTURED = "captured"  # capture confirmee par le webhook PayPal signe
 PAYMENT_FAILED = "failed"  # refuse ou annule cote PayPal
 PAYMENT_STATUSES = (PAYMENT_PENDING, PAYMENT_CAPTURED, PAYMENT_FAILED)
+# Un seul paiement ouvert par mission ; un echec libere la place
+_OPEN_PAYMENT = text("status IN ('pending', 'captured')")
 
 
 def _utcnow() -> datetime:
@@ -45,6 +49,14 @@ class Payment(Base):
             "fraud_score IS NULL OR (fraud_score >= 0 AND fraud_score <= 100)",
             name="payment_fraud_score_range",
         ),
+        # Deux requetes simultanees ne peuvent pas creer deux paiements
+        Index(
+            "uq_payment_open_per_mission",
+            "mission_id",
+            unique=True,
+            sqlite_where=_OPEN_PAYMENT,
+            postgresql_where=_OPEN_PAYMENT,
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -59,6 +71,8 @@ class Payment(Base):
     paypal_order_id: Mapped[str | None] = mapped_column(
         String(64), unique=True, nullable=True
     )
+    # Lien PayPal ou le payeur valide (renvoye a nouveau en cas de double clic)
+    approve_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     # Membre finance qui a declenche le paiement
     created_by_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     # 0 a 100 ; un score eleve declenche une alerte, pas un blocage

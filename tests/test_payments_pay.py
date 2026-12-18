@@ -1,0 +1,275 @@
+"""Route POST /missions/{id}/pay (P4), avec un faux PayPal.
+
+- seul un membre finance paie, jamais celui qui a recrute (separation des roles)
+- le montant vient de la mission en base, pas du navigateur
+- double clic = un seul paiement, une seule commande PayPal
+"""
+
+import json
+import uuid
+from decimal import Decimal
+
+import httpx
+import pytest
+
+from backend.app.auth.models import User
+from backend.app.auth.security import create_access_token
+from backend.app.config import settings
+from backend.app.database import SessionLocal
+from backend.app.missions import models as mission_models
+from backend.app.organizations.models import (
+    FINANCE,
+    MANAGER,
+    Membership,
+    Organization,
+)
+from backend.app.payments import paypal_client
+from backend.app.payments.models import PAYMENT_FAILED, Payment
+
+
+class FakePayPal:
+    """Remplace paypal_client.create_order : aucun appel reseau."""
+
+    def __init__(self):
+        self.calls = []
+        self.down = False
+
+    def __call__(self, **kwargs):
+        if self.down:
+            raise paypal_client.PayPalError("PayPal injoignable")
+        self.calls.append(kwargs)
+        return paypal_client.PayPalOrder(
+            id=f"ORDER-{len(self.calls)}",
+            approve_url=f"https://sandbox.paypal.test/approve/{len(self.calls)}",
+        )
+
+
+@pytest.fixture
+def paypal(monkeypatch):
+    fake = FakePayPal()
+    monkeypatch.setattr(paypal_client, "create_order", fake)
+    return fake
+
+
+def _user(db, email, role="entreprise") -> User:
+    # Mot de passe inutile ici : on fabrique directement le jeton (tests rapides)
+    user = User(email=email, password_hash="non-utilise", role=role)
+    db.add(user)
+    db.flush()
+    return user
+
+
+def _member(db, user, org, role):
+    db.add(Membership(user_id=user.id, organization_id=org.id, role=role))
+
+
+@pytest.fixture
+def world(client):
+    """Entreprise A (manager + finance), entreprise B, un freelance, une mission
+    confirmee et approuvee de 1800.00."""
+    with SessionLocal() as db:
+        org_a, org_b = Organization(name="A"), Organization(name="B")
+        db.add_all([org_a, org_b])
+        db.flush()
+        manager = _user(db, "manager@a.com")
+        finance = _user(db, "finance@a.com")
+        finance_b = _user(db, "finance@b.com")
+        freelance = _user(db, "freelance@x.com", "freelance")
+        _member(db, manager, org_a, MANAGER)
+        _member(db, finance, org_a, FINANCE)
+        _member(db, finance_b, org_b, FINANCE)
+        mission = mission_models.Mission(
+            title="Logo",
+            amount=Decimal("1800.00"),
+            freelance_id=freelance.id,
+            client_id=manager.id,
+            confirmed_by_id=manager.id,
+            organization_id=org_a.id,
+            status=mission_models.MISSION_CONFIRMED,
+            payment_approved_by_id=finance.id,
+        )
+        db.add(mission)
+        db.commit()
+        users = {
+            "manager": manager,
+            "finance": finance,
+            "finance_b": finance_b,
+            "freelance": freelance,
+        }
+        return {
+            "mission": str(mission.id),
+            **{
+                name: {"Authorization": f"Bearer {create_access_token(u.id, u.role)}"}
+                for name, u in users.items()
+            },
+        }
+
+
+def _pay(client, world, who="finance", **kwargs):
+    return client.post(
+        f"/missions/{world['mission']}/pay", headers=world[who], **kwargs
+    )
+
+
+def _update_mission(world, **values):
+    with SessionLocal() as db:
+        mission = db.get(mission_models.Mission, uuid.UUID(world["mission"]))
+        for key, value in values.items():
+            setattr(mission, key, value)
+        db.commit()
+
+
+# --- Chemin normal -------------------------------------------------------
+
+
+def test_finance_paie_la_mission(client, world, paypal):
+    r = _pay(client, world)
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["status"] == "pending"
+    assert Decimal(body["amount"]) == Decimal("1800.00")
+    assert body["currency"] == settings.payment_currency
+    assert body["approve_url"] == "https://sandbox.paypal.test/approve/1"
+    assert paypal.calls[0]["amount"] == Decimal("1800.00")
+
+
+def test_montant_envoye_par_le_navigateur_ignore(client, world, paypal):
+    r = _pay(client, world, json={"amount": "1.00", "currency": "USD"})
+    assert r.status_code == 201
+    assert Decimal(r.json()["amount"]) == Decimal("1800.00")
+    assert paypal.calls[0]["amount"] == Decimal("1800.00")
+
+
+def test_double_clic_un_seul_paiement(client, world, paypal):
+    first = _pay(client, world)
+    second = _pay(client, world)
+    assert first.status_code == 201
+    assert second.status_code == 200
+    assert second.json()["id"] == first.json()["id"]
+    assert len(paypal.calls) == 1
+    with SessionLocal() as db:
+        assert db.query(Payment).count() == 1
+
+
+# --- Qui peut payer ------------------------------------------------------
+
+
+def test_sans_jeton_refuse(client, world, paypal):
+    r = client.post(f"/missions/{world['mission']}/pay")
+    assert r.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "who, code",
+    [
+        ("manager", 403),  # recruteur : membre mais pas finance
+        ("freelance", 404),  # pas membre de l'entreprise
+        ("finance_b", 404),  # autre entreprise : rien n'est revele (IDOR)
+    ],
+)
+def test_seule_la_finance_de_l_entreprise_paie(client, world, paypal, who, code):
+    assert _pay(client, world, who).status_code == code
+    assert paypal.calls == []
+
+
+def test_finance_qui_a_confirme_ne_paie_pas(client, world, paypal):
+    with SessionLocal() as db:
+        finance_id = db.query(User).filter_by(email="finance@a.com").one().id
+    _update_mission(world, confirmed_by_id=finance_id)
+    assert _pay(client, world).status_code == 403
+
+
+def test_mission_inconnue_404(client, world, paypal):
+    r = client.post(f"/missions/{uuid.uuid4()}/pay", headers=world["finance"])
+    assert r.status_code == 404
+
+
+# --- Etat de la mission --------------------------------------------------
+
+
+def test_mission_non_approuvee_refusee(client, world, paypal):
+    _update_mission(world, payment_approved_by_id=None)
+    assert _pay(client, world).status_code == 409
+    assert paypal.calls == []
+
+
+def test_mission_non_confirmee_refusee(client, world, paypal):
+    _update_mission(world, status=mission_models.MISSION_DELIVERED)
+    assert _pay(client, world).status_code == 409
+
+
+def test_mission_deja_payee_refusee(client, world, paypal):
+    _update_mission(world, status=mission_models.MISSION_PAID)
+    assert _pay(client, world).status_code == 409
+
+
+# --- PayPal en panne -----------------------------------------------------
+
+
+def test_paypal_en_panne_puis_nouvel_essai(client, world, paypal):
+    paypal.down = True
+    r = _pay(client, world)
+    assert r.status_code == 502
+    assert r.json()["detail"] == "Service de paiement indisponible."
+    with SessionLocal() as db:
+        assert db.query(Payment).one().status == PAYMENT_FAILED
+
+    paypal.down = False
+    assert _pay(client, world).status_code == 201
+
+
+# --- Client PayPal (requetes HTTP simulees) ------------------------------
+
+
+def _mock_paypal(monkeypatch, handler):
+    real_client = httpx.Client
+
+    def client_with_mock(**kwargs):
+        return real_client(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(paypal_client.httpx, "Client", client_with_mock)
+    monkeypatch.setattr(settings, "paypal_client_id", "id-de-test")
+    monkeypatch.setattr(settings, "paypal_client_secret", "secret-de-test")
+
+
+def test_client_paypal_envoie_montant_et_cle(monkeypatch):
+    seen = {}
+
+    def handler(request):
+        if request.url.path == "/v1/oauth2/token":
+            return httpx.Response(200, json={"access_token": "jeton"})
+        seen["headers"] = request.headers
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(
+            201,
+            json={
+                "id": "ORDER-42",
+                "links": [{"rel": "payer-action", "href": "https://paypal/ok"}],
+            },
+        )
+
+    _mock_paypal(monkeypatch, handler)
+    order = paypal_client.create_order(
+        amount=Decimal(1800), currency="EUR", reference="m-1", request_id="cle-1"
+    )
+    assert order.id == "ORDER-42"
+    assert order.approve_url == "https://paypal/ok"
+    assert seen["headers"]["PayPal-Request-Id"] == "cle-1"
+    unit = seen["body"]["purchase_units"][0]
+    assert unit["amount"] == {"currency_code": "EUR", "value": "1800.00"}
+
+
+def test_client_paypal_refuse_sans_identifiants(monkeypatch):
+    monkeypatch.setattr(settings, "paypal_client_id", "")
+    with pytest.raises(paypal_client.PayPalError):
+        paypal_client.create_order(
+            amount=Decimal(10), currency="EUR", reference="m", request_id="k"
+        )
+
+
+def test_client_paypal_jeton_refuse(monkeypatch):
+    _mock_paypal(monkeypatch, lambda request: httpx.Response(401))
+    with pytest.raises(paypal_client.PayPalError):
+        paypal_client.create_order(
+            amount=Decimal(10), currency="EUR", reference="m", request_id="k"
+        )

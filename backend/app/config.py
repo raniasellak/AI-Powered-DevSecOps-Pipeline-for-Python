@@ -26,6 +26,14 @@ class Settings(BaseSettings):
     llm_model: str = "gpt-4o-mini"
     openai_api_key: str = ""
 
+    # Paiement PayPal sandbox (P4) : identifiants uniquement dans .env
+    paypal_client_id: str = ""
+    paypal_client_secret: str = ""
+    paypal_base_url: str = "https://api-m.sandbox.paypal.com"
+    payment_currency: str = "EUR"  # PayPal ne prend pas le MAD
+    payment_return_url: str = "http://localhost:3000/paiement/retour"
+    payment_cancel_url: str = "http://localhost:3000/paiement/annule"
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
