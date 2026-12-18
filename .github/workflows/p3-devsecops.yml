@@ -2,7 +2,7 @@ name: P3 – DevSecOps Pipeline
 
 on:
   push:
-    branches: ["p3-invoices-history", "main", "feature/p3-devsecops-pipeline"]
+    branches: ["main", "feature/p3-invoices"]
   pull_request:
     branches: ["main"]
 
