@@ -20,6 +20,10 @@ Parameters:
     Type: String
     Default: raniasellak/AI-Powered-DevSecOps-Pipeline-for-Python
     Description: Depot GitHub autorise a deployer (proprietaire/nom)
+  GitHubBranch:
+    Type: String
+    Default: feature/p3-devsecops-pipeline
+    Description: Branche clonee au premier demarrage (doit contenir deploy/aws/bootstrap.sh)
   CreateGitHubOidcProvider:
     Type: String
     AllowedValues: ["true", "false"]
@@ -221,7 +225,7 @@ Resources:
           # Preparation unique de la machine (voir deploy/aws/bootstrap.sh)
           set -euo pipefail
           dnf install -y git
-          git clone --depth 1 https://github.com/${GitHubRepository}.git /opt/invoicepay/repo
+          git clone --depth 1 --branch ${GitHubBranch} https://github.com/${GitHubRepository}.git /opt/invoicepay/repo
           bash /opt/invoicepay/repo/deploy/aws/bootstrap.sh
 
   # Adresse IP fixe : l'URL HTTPS (nom sslip.io) ne change pas si l'instance
