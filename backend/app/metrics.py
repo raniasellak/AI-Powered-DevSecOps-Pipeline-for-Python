@@ -12,9 +12,9 @@ Métriques exposées :
 Toutes ces métriques alimentent Grafana via le endpoint /metrics (scrape Prometheus).
 """
 
+from fastapi import APIRouter
 from prometheus_client import Counter, Histogram
 from prometheus_fastapi_instrumentator import Instrumentator
-from fastapi import APIRouter
 
 # ---------------------------------------------------------------------------
 # Instrumentateur HTTP automatique (latence, codes HTTP par route)
