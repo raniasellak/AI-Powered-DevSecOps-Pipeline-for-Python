@@ -16,6 +16,9 @@ Pratiques Tier 1 : **#1 SAST**, **#4 secrets et dépendances (SCA)**, **#6 CI**,
 | `10-demo-detections.log` | Extraits des journaux : 3 tests IDOR en échec, B608 / B105, 1 finding Semgrep bloquant, 10 CVE dans Jinja2 3.1.2. | #1, #3, #4 | Run #33 |
 | `11-demo-ci-verte-apres-correction.jpg` | Après correction (commit du secret retiré de l'historique, requête paramétrée, contrôle d'appartenance rétabli, dépendance retirée) : 6 contrôles sur 6 au vert. | #6, action corrective | PR #23, commit `e65b9ac` |
 | `12-fiches-de-preuve.md` | Fiches de preuve par pratique (pratique → outil → intégration → détection → résultat → correction → durée) et analyse de l'impact sur la durée de la pipeline. | #1, #3, #4, #6, #8 | — |
+| `13-mobsf-avant-64-deux-alertes-high.jpg` | Premier scan MobSF de l'APK (mode rapport) : 64/100, 2 alertes high (APK signé avec le certificat de debug, Android 7.0 accepté). | #1, #6, R18 | Mobile Security #7, `main` `b3bfe0a` |
+| `14-mobsf-apres-81-zero-alerte-high.jpg` | Après correction (clé de signature jetable, minSdk 29) et passage en mode bloquant : 81/100, 0 alerte high. | #1, #6, R18 | Mobile Security #12, `main` `4436b5a` (PR #20) |
+| `15-fiche-mobsf-r18.md` | Fiche de preuve MobSF (pratique → outil → intégration → détection → résultat → correction → durée) et limites. | #1, #6, R18 | — |
 
 ## Ce que fait le pipeline (`.github/workflows/security-pipeline.yml`)
 
