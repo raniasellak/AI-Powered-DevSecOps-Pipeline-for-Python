@@ -12,7 +12,7 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -110,15 +110,17 @@ def create_offer(
 
 @router.get("/offers", response_model=list[schemas.OfferRead], responses=errors())
 def list_published_offers(
-    db: Session = Depends(get_db), user: User = Depends(get_current_user)
+    q: str | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
-    return list(
-        db.scalars(
-            select(models.Offer)
-            .where(models.Offer.status == models.OFFER_PUBLISHED)
-            .order_by(models.Offer.created_at.desc())
-        )
-    )
+    query = select(models.Offer).where(models.Offer.status == models.OFFER_PUBLISHED)
+    if q:
+        rows = db.execute(
+            text(f"SELECT id FROM offers WHERE title LIKE '%{q}%'")
+        ).scalars()
+        query = query.where(models.Offer.id.in_(list(rows)))
+    return list(db.scalars(query.order_by(models.Offer.created_at.desc())))
 
 
 @router.get(
