@@ -4,14 +4,16 @@
   rien de l'entreprise A, et recoit 404 (pas 403) pour ne rien reveler.
 - Separation des roles : un recruteur ne peut pas approuver un paiement.
 - Integrite : montant fige, une seule mission par offre, avis apres paiement.
+- Abus (R15) : listes paginees et plafonnees ; filtres sans SQL concatene.
 """
 
 import uuid
+from datetime import date, timedelta
 
 import pytest
 
 from backend.app.database import SessionLocal
-from backend.app.missions.models import Mission
+from backend.app.missions.models import Mission, Offer
 
 from .conftest import PASSWORD
 
@@ -254,6 +256,8 @@ def test_finance_approuve_le_paiement(client, world, mission):
     r = client.post(url, headers=world["a_finance"])
     assert r.status_code == 200
     assert r.json()["payment_approved_by_id"] is not None
+    # Tracabilite (M06) : l'approbation est horodatee
+    assert r.json()["payment_approved_at"] is not None
     # Pas de deuxieme approbation
     assert client.post(url, headers=world["a_finance"]).status_code == 409
 
@@ -428,3 +432,119 @@ def test_avis_reserve_a_l_entreprise_de_la_mission(client, world, mission):
         client.post(url, json={"rating": 5}, headers=world["freelance"]).status_code
         == 404
     )
+
+
+# --- Pagination, filtres, expiration (R15, ES-08, EF-08, EF-09) ----------
+
+
+def _offer(client, world, title, budget="1000.00", category=None, deadline=None):
+    payload = {
+        "organization_id": world["org_a"],
+        "title": title,
+        "description": "Description suffisamment longue.",
+        "budget": budget,
+        "delivery_days": 5,
+    }
+    if category:
+        payload["category"] = category
+    if deadline:
+        payload["application_deadline"] = deadline
+    r = client.post("/offers", json=payload, headers=world["a_manager"])
+    assert r.status_code == 201, r.text
+    offer_id = r.json()["id"]
+    r = client.post(f"/offers/{offer_id}/publish", headers=world["a_manager"])
+    assert r.status_code == 200, r.text
+    return offer_id
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "/offers",
+        "/missions",
+        "/applications/me",
+    ],
+)
+@pytest.mark.parametrize("params", ["limit=0", "limit=101", "offset=-1", "offset=10001"])
+def test_pagination_hors_bornes_refusee(client, world, url, params):
+    r = client.get(f"{url}?{params}", headers=world["freelance"])
+    assert r.status_code == 422
+
+
+def test_pagination_plafonnee_sur_les_listes_d_organisation(client, world):
+    for url in (
+        f"/organisations/{world['org_a']}/offers",
+        f"/offers/{world['offer']}/applications",
+    ):
+        r = client.get(f"{url}?limit=1000", headers=world["a_manager"])
+        assert r.status_code == 422
+
+
+def test_pagination_decoupe_la_liste_sans_doublon(client, world):
+    for i in range(4):
+        _offer(client, world, f"Offre numero {i}")
+    page1 = client.get("/offers?limit=3", headers=world["freelance"]).json()
+    page2 = client.get("/offers?limit=3&offset=3", headers=world["freelance"]).json()
+    assert len(page1) == 3 and len(page2) == 2  # 4 offres + celle du fixture
+    ids = [o["id"] for o in page1 + page2]
+    assert len(set(ids)) == 5
+
+
+def test_filtres_des_offres(client, world):
+    _offer(client, world, "Site vitrine", budget="5000.00", category="web")
+    _offer(client, world, "Affiche 100% bio", budget="300.00", category="design")
+    get = lambda q: client.get(f"/offers?{q}", headers=world["freelance"]).json()
+
+    assert [o["title"] for o in get("q=vitrine")] == ["Site vitrine"]
+    assert [o["title"] for o in get("category=design")] == ["Affiche 100% bio"]
+    assert {o["title"] for o in get("budget_min=1500")} == {
+        "Site vitrine",
+        "Logo et charte graphique",
+    }
+    assert [o["title"] for o in get("budget_max=500")] == ["Affiche 100% bio"]
+
+
+@pytest.mark.parametrize("q", ["%", "_", "' OR '1'='1", "%' --"])
+def test_recherche_ne_fait_pas_d_injection(client, world, q):
+    # Les caracteres speciaux sont cherches litteralement : aucune offre ne
+    # contient ces motifs, la liste doit etre vide (et jamais une erreur 500).
+    r = client.get("/offers", params={"q": q}, headers=world["freelance"])
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+def test_offre_expiree_masquee_et_affichee_expired(client, world):
+    offer_id = _offer(
+        client, world, "Offre bientot close", deadline=str(date.today() + timedelta(days=1))
+    )
+    # La date limite passe (simulee en base)
+    with SessionLocal() as db:
+        db.get(Offer, uuid.UUID(offer_id)).application_deadline = date.today() - timedelta(
+            days=1
+        )
+        db.commit()
+
+    public = client.get("/offers", headers=world["freelance"]).json()
+    assert offer_id not in [o["id"] for o in public]
+    r = client.get(f"/offers/{offer_id}", headers=world["a_manager"])
+    assert r.json()["status"] == "expired"
+    r = _apply(client, {**world, "offer": offer_id})
+    assert r.status_code == 409
+
+
+def test_publication_refusee_si_date_limite_passee(client, world):
+    r = client.post(
+        "/offers",
+        json={
+            "organization_id": world["org_a"],
+            "title": "Offre trop tardive",
+            "description": "Description suffisamment longue.",
+            "budget": "100",
+            "delivery_days": 3,
+            "application_deadline": "2020-01-01",
+        },
+        headers=world["a_manager"],
+    )
+    offer_id = r.json()["id"]
+    r = client.post(f"/offers/{offer_id}/publish", headers=world["a_manager"])
+    assert r.status_code == 409
