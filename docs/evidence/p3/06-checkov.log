@@ -15,7 +15,7 @@ Passed checks: 29, Failed checks: 0, Skipped checks: 1
 $ checkov -d .github/workflows --framework github_actions --compact --quiet
 github_actions scan results:
 
-Passed checks: 308, Failed checks: 0, Skipped checks: 0
+Passed checks: 388, Failed checks: 0, Skipped checks: 0
 
 (code retour : 0)
 
