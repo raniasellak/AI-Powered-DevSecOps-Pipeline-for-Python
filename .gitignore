@@ -18,3 +18,7 @@ venv/
 
 # Rapports générés
 reports/
+
+# Production Docker Compose : secrets et sauvegardes (données personnelles)
+.env.prod
+backups/

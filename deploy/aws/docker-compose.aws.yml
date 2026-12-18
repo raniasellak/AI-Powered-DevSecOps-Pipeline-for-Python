@@ -1,0 +1,81 @@
+# InvoicePay sur AWS EC2 : un environnement (staging OU production).
+# Lance par deploy/aws/deploy.sh, une fois par environnement, avec un nom de
+# projet different (invoicepay-staging / invoicepay-production) : chaque
+# environnement a donc ses conteneurs, sa base, son volume et ses secrets.
+#
+# Variables posees par deploy.sh : API_IMAGE (image ECR du commit valide par
+# la CI), APP_VERSION, API_PORT, BACKUP_DIR.
+# Secrets : /opt/invoicepay/env/<environnement>.env, generes sur l'instance,
+# jamais dans Git ni dans GitHub.
+
+services:
+  api:
+    image: ${API_IMAGE:?API_IMAGE manquante}
+    ports:
+      - "127.0.0.1:${API_PORT:?}:8000"     # seul Caddy (HTTPS) y accede
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY manquante}
+      APP_VERSION: ${APP_VERSION:-dev}     # renvoyee par /health
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    networks:
+      - backend
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 192m
+    networks:
+      - backend
+
+  # Sauvegarde au demarrage puis toutes les 24 h, 7 conservees.
+  backup:
+    image: postgres:16-alpine
+    entrypoint: ["sh", "-c", "while true; do sh /scripts/backup_db.sh; sleep $${BACKUP_INTERVAL}; done"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
+      BACKUP_DIR: /backups
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
+      BACKUP_INTERVAL: ${BACKUP_INTERVAL:-86400}
+    volumes:
+      - ../../backend/scripts:/scripts:ro
+      - ${BACKUP_DIR:?}:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    networks:
+      - backend
+
+networks:
+  backend:
+
+volumes:
+  pgdata:

@@ -1,0 +1,18 @@
+# Reverse proxy HTTPS d'InvoicePay (voir docker-compose.proxy.yml)
+
+(securite) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}
+
+{$STAGING_HOST} {
+	import securite
+	reverse_proxy 127.0.0.1:8081
+}
+
+{$PRODUCTION_HOST} {
+	import securite
+	reverse_proxy 127.0.0.1:8080
+}
