@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     # Durée de validité du token email (minutes)
     email_verify_token_expire_minutes: int = 60
 
+    # Signature des webhooks du module missions (jamais dans le code)
+    missions_webhook_secret: str = ""
+
     # LLM analyse pipeline (brique DevSecOps P1)
     llm_model: str = "gpt-4o-mini"
     openai_api_key: str = ""
