@@ -56,7 +56,7 @@ jobs:
         run: python -m ruff check backend tests
 
       - name: Pytest - Automated Tests
-        run: python -m pytest -v
+        run: python -m pytest tests -v
 
       - name: Create reports directory
         if: always()

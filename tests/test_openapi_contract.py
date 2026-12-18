@@ -13,7 +13,6 @@ ROOT = Path(__file__).parent.parent
 
 def test_openapi_contract_up_to_date(monkeypatch):
     """Le fichier openapi.json versionne doit correspondre au schema genere."""
-    import os
 
     monkeypatch.setenv("JWT_SECRET_KEY", "test-contract-key")
     monkeypatch.setenv("DATABASE_URL", "sqlite:///./test_contract.db")

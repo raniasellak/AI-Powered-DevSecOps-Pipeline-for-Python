@@ -50,19 +50,19 @@ def world(client, user):
     }
 
     r = client.post(
-        "/organizations", json={"name": "Entreprise A"}, headers=w["a_owner"]
+        "/organisations/", json={"name": "Entreprise A"}, headers=w["a_owner"]
     )
     assert r.status_code == 201
     w["org_a"] = r.json()["id"]
     r = client.post(
-        "/organizations", json={"name": "Entreprise B"}, headers=w["b_owner"]
+        "/organisations/", json={"name": "Entreprise B"}, headers=w["b_owner"]
     )
     w["org_b"] = r.json()["id"]
 
     for email, role in (("manager@a.com", "manager"), ("finance@a.com", "finance")):
         r = client.post(
-            f"/organizations/{w['org_a']}/members",
-            json={"email": email, "role": role},
+            f"/organisations/{w['org_a']}/members",
+            json={"email": email, "org_role": role},
             headers=w["a_owner"],
         )
         assert r.status_code == 201, r.text
@@ -163,7 +163,7 @@ def test_b_ne_peut_pas_publier_pour_a(client, world):
 
 
 def test_b_ne_voit_pas_les_offres_internes_de_a(client, world):
-    r = client.get(f"/organizations/{world['org_a']}/offers", headers=world["b_owner"])
+    r = client.get(f"/organisations/{world['org_a']}/offers", headers=world["b_owner"])
     assert r.status_code == 404
 
 
@@ -209,11 +209,16 @@ def test_b_ne_peut_pas_confirmer_la_mission_de_a(client, world, mission):
 
 def test_b_ne_peut_pas_ajouter_de_membre_chez_a(client, world):
     r = client.post(
-        f"/organizations/{world['org_a']}/members",
-        json={"email": "owner@b.com", "role": "finance"},
+        f"/organisations/{world['org_a']}/members",
+        json={"email": "owner@b.com", "org_role": "finance"},
         headers=world["b_owner"],
     )
-    assert r.status_code == 404
+    # Refuse ; le module organisations (P1) repond 403 a un non-membre
+    assert r.status_code in (403, 404)
+    members = client.get(
+        f"/organisations/{world['org_a']}/members", headers=world["a_owner"]
+    ).json()
+    assert len(members) == 3  # owner, manager, finance : B n'a pas ete ajoute
 
 
 def test_identifiant_inexistant_et_identifiant_d_autrui_meme_reponse(
@@ -291,8 +296,8 @@ def test_une_entreprise_ne_peut_pas_postuler(client, world):
 
 def test_owner_non_attribuable(client, world):
     r = client.post(
-        f"/organizations/{world['org_a']}/members",
-        json={"email": "owner@b.com", "role": "owner"},
+        f"/organisations/{world['org_a']}/members",
+        json={"email": "owner@b.com", "org_role": "owner"},
         headers=world["a_owner"],
     )
     assert r.status_code == 422
