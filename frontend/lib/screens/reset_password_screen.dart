@@ -6,7 +6,7 @@ import '../widgets/ip_widgets.dart';
 import '../widgets/password_strength.dart';
 import 'login_screen.dart';
 
-const String _baseR = 'http://localhost:8000';
+import '../services/api_service.dart' show baseUrl;
 
 class ResetPasswordScreen extends StatefulWidget {
   final String token;
@@ -31,7 +31,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     if (!rules.isValid) { setState(() => _error = rules.errorMessage); return; }
     setState(() { _loading = true; _error = null; });
     try {
-      final r = await http.post(Uri.parse('$_baseR/auth/reset-password'),
+      final r = await http.post(Uri.parse('${baseUrl}/auth/reset-password'),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({'token': widget.token, 'new_password': _newCtrl.text}));
       if (r.statusCode == 200) setState(() => _success = true);
@@ -168,3 +168,4 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     ),
   ]);
 }
+
