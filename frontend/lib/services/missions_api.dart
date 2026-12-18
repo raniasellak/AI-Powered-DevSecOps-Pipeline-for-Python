@@ -1,0 +1,135 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'api_service.dart';
+
+/// Erreur renvoyée quand l'utilisateur n'est pas connecté (pas de jeton, ou 401).
+class NotLoggedInException implements Exception {
+  @override
+  String toString() => 'Connectez-vous pour continuer.';
+}
+
+/// Erreur métier lisible renvoyée par l'API (champ "detail" de FastAPI).
+class ApiException implements Exception {
+  final int statusCode;
+  final String message;
+  ApiException(this.statusCode, this.message);
+  @override
+  String toString() => message;
+}
+
+/// Accès au module P2 : offres, candidatures, missions.
+/// Les contrôles d'accès sont faits par l'API ; l'écran affiche seulement
+/// le message d'erreur renvoyé (403 rôle insuffisant, 404 ressource
+/// introuvable ou d'une autre organisation, 409 conflit d'état).
+class MissionsApi {
+  static String get _base => ApiService.baseUrl;
+
+  static Future<Map<String, String>> _headers() async {
+    final token = await ApiService.getAccessToken();
+    if (token == null || token.isEmpty) throw NotLoggedInException();
+    return {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $token',
+    };
+  }
+
+  static dynamic _decode(http.Response r) {
+    if (r.statusCode == 401) throw NotLoggedInException();
+    final body = r.body.isEmpty ? null : jsonDecode(utf8.decode(r.bodyBytes));
+    if (r.statusCode >= 200 && r.statusCode < 300) return body;
+    throw ApiException(r.statusCode, _message(r.statusCode, body));
+  }
+
+  static String _message(int status, dynamic body) {
+    final detail = body is Map ? body['detail'] : null;
+    if (detail is String) return detail;
+    if (detail is List && detail.isNotEmpty) {
+      // Erreur de validation 422 : on affiche le premier champ refusé
+      final first = detail.first;
+      if (first is Map && first['msg'] != null) return 'Donnée invalide : ${first['msg']}';
+    }
+    switch (status) {
+      case 403:
+        return 'Action non autorisée pour votre rôle.';
+      case 404:
+        return 'Ressource introuvable.';
+      case 409:
+        return 'Action impossible dans l\'état actuel.';
+      default:
+        return 'Erreur serveur ($status).';
+    }
+  }
+
+  static Future<dynamic> _get(String path) async =>
+      _decode(await http.get(Uri.parse('$_base$path'), headers: await _headers()));
+
+  static Future<dynamic> _post(String path, [Map<String, dynamic>? body]) async =>
+      _decode(await http.post(Uri.parse('$_base$path'),
+          headers: await _headers(), body: body == null ? null : jsonEncode(body)));
+
+  // ── Offres ────────────────────────────────────────────────────────────────
+
+  static Future<List<Map<String, dynamic>>> listOffers() async =>
+      (await _get('/offers') as List).cast<Map<String, dynamic>>();
+
+  static Future<Map<String, dynamic>> getOffer(String id) async =>
+      await _get('/offers/$id') as Map<String, dynamic>;
+
+  // ── Candidatures ─────────────────────────────────────────────────────────
+
+  /// [amount] est une chaîne décimale ("1800.00") : l'API refuse les montants
+  /// nuls, négatifs ou avec plus de 2 décimales.
+  static Future<Map<String, dynamic>> apply(
+      String offerId, String message, String amount, int deliveryDays) async =>
+      await _post('/offers/$offerId/applications', {
+        'message': message,
+        'proposed_amount': amount,
+        'delivery_days': deliveryDays,
+      }) as Map<String, dynamic>;
+
+  static Future<List<Map<String, dynamic>>> myApplications() async =>
+      (await _get('/applications/me') as List).cast<Map<String, dynamic>>();
+
+  // ── Missions ──────────────────────────────────────────────────────────────
+
+  static Future<List<Map<String, dynamic>>> listMissions() async =>
+      (await _get('/missions') as List).cast<Map<String, dynamic>>();
+
+  static Future<Map<String, dynamic>> deliver(String id) async =>
+      await _post('/missions/$id/deliver') as Map<String, dynamic>;
+
+  static Future<Map<String, dynamic>> confirm(String id) async =>
+      await _post('/missions/$id/confirm') as Map<String, dynamic>;
+
+  static Future<Map<String, dynamic>> approvePayment(String id) async =>
+      await _post('/missions/$id/approve-payment') as Map<String, dynamic>;
+}
+
+/// Libellés français des statuts renvoyés par l'API.
+const Map<String, String> statusLabels = {
+  // offres
+  'draft': 'Brouillon',
+  'published': 'Publiée',
+  'assigned': 'Attribuée',
+  'cancelled': 'Annulée',
+  // candidatures
+  'pending': 'En attente',
+  'accepted': 'Retenue',
+  'rejected': 'Refusée',
+  // missions
+  'delivered': 'Livrée',
+  'confirmed': 'Confirmée',
+  'invoiced': 'Facturée',
+  'paid': 'Payée',
+};
+
+String statusLabel(String? s) => statusLabels[s] ?? (s ?? '');
+
+/// "2026-12-18T10:00:00Z" -> "18/12/2026"
+String shortDate(String? iso) {
+  if (iso == null || iso.isEmpty) return '';
+  final d = DateTime.tryParse(iso);
+  if (d == null) return iso;
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(d.day)}/${two(d.month)}/${d.year}';
+}
