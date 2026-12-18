@@ -31,6 +31,9 @@ Parameters:
     Description: >-
       "false" si le compte AWS a deja un fournisseur OIDC
       token.actions.githubusercontent.com (un seul par compte)
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC par defaut du compte (VPC -> Your VPCs -> "Default VPC = Yes")
   InstanceType:
     Type: String
     Default: t3.micro
@@ -165,6 +168,7 @@ Resources:
             comment: Port 80 public necessaire au certificat Let's Encrypt ; Caddy redirige tout vers HTTPS
     Properties:
       GroupDescription: InvoicePay - HTTP/HTTPS publics uniquement, pas de SSH
+      VpcId: !Ref VpcId
       SecurityGroupIngress:
         - Description: HTTP (challenge ACME puis redirection HTTPS)
           IpProtocol: tcp
@@ -177,7 +181,7 @@ Resources:
           ToPort: 443
           CidrIp: 0.0.0.0/0
       SecurityGroupEgress:
-        - Description: Sorties HTTPS (ECR, SSM, GitHub, Let's Encrypt)
+        - Description: Sorties HTTPS (ECR, SSM, GitHub, Lets Encrypt)
           IpProtocol: tcp
           FromPort: 443
           ToPort: 443

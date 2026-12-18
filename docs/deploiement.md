@@ -63,6 +63,7 @@ AWS et les réglages GitHub.
    - Stack name : `invoicepay`
    - `CreateGitHubOidcProvider` : `true` (mettre `false` seulement si le
      compte a déjà un fournisseur `token.actions.githubusercontent.com`)
+   - `VpcId` : choisir le VPC proposé (le VPC par défaut du compte)
    - laisser le reste par défaut, cocher *I acknowledge that AWS
      CloudFormation might create IAM resources with custom names*, créer.
    - Attendre `CREATE_COMPLETE` (~3 min), puis ouvrir l'onglet **Outputs**.
