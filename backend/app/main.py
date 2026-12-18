@@ -8,6 +8,7 @@ from .metrics import instrumentator, metrics_router
 from .missions import models as mission_models  # noqa: F401  (P2)
 from .missions.router import router as missions_router
 from .organisations.router import router as org_router
+from .payments import models as payment_models  # noqa: F401  (P4)
 
 # Crée toutes les tables au démarrage
 Base.metadata.create_all(bind=engine)
