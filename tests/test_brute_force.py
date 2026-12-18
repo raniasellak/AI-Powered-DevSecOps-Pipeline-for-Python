@@ -17,7 +17,7 @@ def test_echecs_consecutifs_enregistres_dans_le_journal(client):
 
     db = SessionLocal()
     try:
-        from sqlalchemy import select, func
+        from sqlalchemy import func, select
         count = db.scalar(
             select(func.count(LoginEvent.id)).where(
                 LoginEvent.email_attempted == "absent@ex.com",
@@ -40,7 +40,7 @@ def test_connexion_reussie_enregistree(client, register, login):
 
     db = SessionLocal()
     try:
-        from sqlalchemy import select, func
+        from sqlalchemy import func, select
         count = db.scalar(
             select(func.count(LoginEvent.id)).where(
                 LoginEvent.email_attempted == email,
@@ -96,10 +96,11 @@ def test_echec_journal_contient_raison(client):
 
 def test_admin_peut_consulter_journal(client):
     """L'admin peut lire le journal via GET /auth/admin/login-events."""
+    import uuid
+
     from backend.app.auth.models import User
     from backend.app.auth.security import hash_password
     from backend.app.database import SessionLocal
-    import uuid
 
     # Créer un admin directement en base (le rôle 'admin' n'est pas disponible à l'inscription)
     db = SessionLocal()

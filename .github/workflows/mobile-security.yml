@@ -1,0 +1,135 @@
+name: Mobile Security (APK + MobSF)
+
+# Propriétaire : P2 (Automatisation CI)
+# Construit l'APK Android depuis frontend/ puis l'analyse avec MobSF.
+# Actions épinglées par SHA et image Docker par digest (risque R21).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/mobile-security.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/mobile-security.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Mode rapport. Passer à "true" pour bloquer dès qu'une alerte "high" est trouvée.
+  MOBSF_BLOCKING: "false"
+  # v4.7.1
+  MOBSF_IMAGE: opensecurity/mobile-security-framework-mobsf@sha256:1b45341273da0e3e520a979903b5c75a5814d165e31e3093fe20540ae70dec96
+
+jobs:
+  apk-mobsf:
+    name: APK build and MobSF scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # Le frontend arrive par une autre branche : sans lui, il n'y a rien à analyser.
+      - name: Check for the Flutter app
+        id: app
+        run: |
+          if [ -f frontend/pubspec.yaml ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::frontend/pubspec.yaml absent : APK non construit, scan MobSF non lancé."
+          fi
+
+      - name: Set up Java
+        if: steps.app.outputs.found == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        if: steps.app.outputs.found == 'true'
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: "3.50.3"
+          cache: true
+
+      # Le projet est web pour l'instant : le dossier android/ est généré dans la CI
+      # s'il n'est pas versionné. L'APK est alors signé avec la clé de debug.
+      - name: Build APK
+        if: steps.app.outputs.found == 'true'
+        working-directory: frontend
+        run: |
+          if [ ! -d android ]; then
+            name=$(sed -n 's/^name:[[:space:]]*\([A-Za-z0-9_]*\).*/\1/p' pubspec.yaml)
+            flutter create --platforms=android --org ma.invoicepay --project-name "$name" .
+          fi
+          flutter pub get
+          flutter build apk --release
+
+      - name: MobSF - Static analysis of the APK
+        if: steps.app.outputs.found == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          apk=frontend/build/app/outputs/flutter-apk/app-release.apk
+          url=http://127.0.0.1:8000
+          # Clé jetable, valable seulement pour ce conteneur
+          key=$(openssl rand -hex 32)
+          echo "::add-mask::$key"
+
+          docker run -d --name mobsf -p 127.0.0.1:8000:8000 \
+            -e MOBSF_API_KEY="$key" "$MOBSF_IMAGE"
+          ready=false
+          for _ in $(seq 60); do
+            if curl -fsS -o /dev/null "$url/login/" 2>/dev/null; then ready=true; break; fi
+            sleep 5
+          done
+          if [ "$ready" != true ]; then
+            docker logs mobsf
+            echo "::error::MobSF n'a pas démarré."
+            exit 1
+          fi
+
+          api() { curl -fsS -H "Authorization: $key" "$@"; }
+          hash=$(api -F "file=@$apk;type=application/octet-stream" "$url/api/v1/upload" | jq -er .hash)
+          api --max-time 1200 -d "hash=$hash" -o /dev/null "$url/api/v1/scan"
+          api -d "hash=$hash" -o reports/mobsf-report.json "$url/api/v1/report_json"
+          api -d "hash=$hash" -o reports/mobsf-scorecard.json "$url/api/v1/scorecard"
+
+      - name: MobSF - Quality gate
+        if: steps.app.outputs.found == 'true'
+        run: |
+          set -euo pipefail
+          score=$(jq -er .security_score reports/mobsf-scorecard.json)
+          high=$(jq -er '.high | length' reports/mobsf-scorecard.json)
+          {
+            echo "### MobSF"
+            echo "Score de sécurité : $score/100 - alertes high : $high"
+            jq -r '.high[] | "- \(.title)"' reports/mobsf-scorecard.json
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$high" -gt 0 ]; then
+            if [ "$MOBSF_BLOCKING" = true ]; then
+              echo "::error::MobSF : $high alerte(s) high."
+              exit 1
+            fi
+            echo "::warning::MobSF : $high alerte(s) high (mode rapport)."
+          fi
+
+      - name: Upload APK and MobSF reports
+        if: always() && steps.app.outputs.found == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: invoicepay-mobile-security
+          path: |
+            frontend/build/app/outputs/flutter-apk/app-release.apk
+            reports/
+          if-no-files-found: warn

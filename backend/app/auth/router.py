@@ -1,12 +1,11 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
+import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-
-import jwt
 
 from ..database import get_db
 from ..metrics import (
@@ -18,8 +17,8 @@ from ..metrics import (
 )
 from . import models, schemas
 from .deps import get_current_user, require_roles
+from .email import decode_email_verify_token, send_verification_email
 from .mfa import generate_totp_secret, get_provisioning_uri, verify_totp
-from .email import send_verification_email, decode_email_verify_token
 from .refresh import issue_refresh_token, revoke_refresh_family, rotate_refresh_token
 from .security import (
     DUMMY_HASH,
@@ -120,9 +119,10 @@ def login(
         LOGIN_FAILURE_COUNTER.labels(reason=reason).inc()
 
         # Détection force brute : > 5 échecs récents sur cet email → alerte
-        from sqlalchemy import func
         from datetime import timedelta
-        window = datetime.now(timezone.utc) - timedelta(minutes=10)
+
+        from sqlalchemy import func
+        window = datetime.now(UTC) - timedelta(minutes=10)
         recent_failures = db.scalar(
             select(func.count(models.LoginEvent.id)).where(
                 models.LoginEvent.email_attempted == email,
@@ -149,7 +149,7 @@ def login(
         db.commit()
         return schemas.Token(
             access_token=temp,
-            refresh_token="",
+            refresh_token="",  # nosec B106
             mfa_required=True,
         )
 
@@ -381,8 +381,8 @@ def forgot_password(data: schemas.ForgotPasswordRequest, db: Session = Depends(g
     Envoie un lien de réinitialisation si l'email existe.
     Répond toujours 200 pour ne pas exposer l'existence du compte (anti-énumération).
     """
-    from .security import create_password_reset_token
     from .email import send_password_reset_email
+    from .security import create_password_reset_token
 
     email = data.email.lower()
     user = db.scalar(select(models.User).where(models.User.email == email))
@@ -401,6 +401,7 @@ def reset_password(data: schemas.ResetPasswordRequest, db: Session = Depends(get
     Réinitialise le mot de passe avec un token valide reçu par email.
     """
     import uuid as _uuid
+
     from .security import decode_password_reset_token
 
     try:

@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-// ignore: avoid_web_libraries_in_flutter
-import 'dart:html' as html show window;
 import 'theme/app_theme.dart';
 import 'screens/home_screen.dart';
 import 'screens/verify_email_screen.dart';
@@ -21,8 +19,7 @@ void main() {
 Widget _resolveInitialScreen() {
   if (!kIsWeb) return const HomeScreen();
   try {
-    final href = html.window.location.href;
-    final uri = Uri.parse(href);
+    final uri = Uri.base; // URL de la page sur le web
     final path = uri.path;
     final token = uri.queryParameters['token'];
 
