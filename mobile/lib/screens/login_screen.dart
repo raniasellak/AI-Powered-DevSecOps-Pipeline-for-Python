@@ -73,6 +73,11 @@ class _LoginScreenState extends State<LoginScreen> {
                           color: AppTheme.textMutedColor(context))),
                   const SizedBox(height: 28),
                   _form(),
+                  const SizedBox(height: 16),
+                  TextButton(
+                    onPressed: () => Navigator.pushNamed(context, '/pay'),
+                    child: const Text('Payer avec un lien'),
+                  ),
                 ]),
               ),
             ),

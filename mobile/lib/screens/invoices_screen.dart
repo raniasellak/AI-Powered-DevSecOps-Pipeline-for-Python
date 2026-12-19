@@ -5,10 +5,8 @@ import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
+import '../widgets/invoice_card.dart';
 import '../widgets/ip_widgets.dart';
-import '../widgets/pay_link_dialog.dart';
-import '../widgets/status_chip.dart';
-import 'invoice_detail_screen.dart';
 
 /// Écran P3 — Liste des factures du freelance connecté
 class InvoicesScreen extends StatefulWidget {
@@ -52,13 +50,6 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     if (!mounted) return;
     Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
   }
-
-  void _open(InvoiceEntry entry) => Navigator.push(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) => InvoiceDetailScreen(entry: entry, api: widget.api),
-        ),
-      );
 
   double _sum(bool paid) => _invoices
       .where((i) => i.isPaid == paid)
@@ -110,7 +101,8 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
               padding: EdgeInsets.all(32),
               child: Center(child: Text('Aucune facture pour l\'instant.')),
             ),
-          for (final invoice in _invoices) _card(invoice),
+          for (final invoice in _invoices)
+            InvoiceCard(invoice: invoice, api: widget.api),
         ],
       );
 
@@ -134,56 +126,6 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                       color: AppTheme.textColor(context))),
             ),
           ],
-        ),
-      );
-
-  Widget _card(InvoiceEntry invoice) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: GestureDetector(
-          onTap: () => _open(invoice),
-          child: IPCard(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [
-                  Expanded(
-                    child: Text(invoice.number,
-                        style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textColor(context))),
-                  ),
-                  StatusChip(
-                      label: invoice.statusLabel,
-                      status: invoice.missionStatus),
-                ]),
-                const SizedBox(height: 4),
-                Text(
-                  '${invoice.missionTitle} · ${formatDate(invoice.createdAt)}',
-                  style: TextStyle(
-                      fontSize: 12, color: AppTheme.textMutedColor(context)),
-                ),
-                const SizedBox(height: 10),
-                Text('${formatMad(invoice.total)} TTC',
-                    style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.textColor(context))),
-                if (invoice.canCreatePayLink) ...[
-                  const SizedBox(height: 12),
-                  IPButton(
-                    height: 42,
-                    onPressed: () =>
-                        showPayLink(context, widget.api, invoice.id),
-                    child: const Text('Lien de paiement',
-                        style: TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.w700)),
-                  ),
-                ],
-              ],
-            ),
-          ),
         ),
       );
 
