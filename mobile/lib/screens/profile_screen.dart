@@ -13,6 +13,7 @@ import 'missions_screen.dart';
 import 'my_applications_screen.dart';
 import 'offers_screen.dart';
 import 'security_screen.dart';
+import 'stats_screen.dart';
 
 /// Accueil après connexion : compte et menu (repris de l'app web)
 class ProfileScreen extends StatefulWidget {
@@ -250,6 +251,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
           'Missions payées et preuves',
           const [AppTheme.secondary, Color(0xFFFF8C42)],
           () => HistoryScreen(api: widget.api),
+        ),
+        _entry(
+          Icons.bar_chart,
+          'Statistiques',
+          'Revenus et factures',
+          const [Color(0xFFF093FB), Color(0xFFF5576C)],
+          () => StatsScreen(api: widget.api),
         ),
         _entry(
           Icons.security,
