@@ -11,6 +11,7 @@ import 'invoices_screen.dart';
 import 'members_screen.dart';
 import 'missions_screen.dart';
 import 'my_applications_screen.dart';
+import 'my_offers_screen.dart';
 import 'offers_screen.dart';
 import 'security_screen.dart';
 import 'stats_screen.dart';
@@ -207,7 +208,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
 
   List<Widget> _menu(Map<String, dynamic> user) => [
-        if (user['role'] == 'entreprise')
+        if (user['role'] == 'entreprise') ...[
           _entry(
             Icons.group,
             'Gérer les membres',
@@ -215,6 +216,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const [AppTheme.primary, Color(0xFF3B82F6)],
             () => MembersScreen(api: widget.api, userId: user['id'] as String),
           ),
+          _entry(
+            Icons.work_outline,
+            'Mes offres',
+            'Publier une offre, choisir un freelance',
+            const [AppTheme.primary, Color(0xFF8B5CF6)],
+            () => MyOffersScreen(api: widget.api, userId: user['id'] as String),
+          ),
+        ],
         if (user['role'] == 'freelance') ...[
           _entry(
             Icons.work_outline,

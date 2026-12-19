@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../services/api_service.dart';
+import '../services/organisation_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/auth_widgets.dart';
 import '../widgets/confirm_dialog.dart';
@@ -30,7 +30,6 @@ class MembersScreen extends StatefulWidget {
 }
 
 class _MembersScreenState extends State<MembersScreen> {
-  static const _storage = FlutterSecureStorage();
   final _orgId = TextEditingController();
   final _orgName = TextEditingController();
   final _email = TextEditingController();
@@ -41,7 +40,6 @@ class _MembersScreenState extends State<MembersScreen> {
   bool _loading = false;
   String? _error;
 
-  String get _storageKey => 'organisation_${widget.userId}';
   bool get _isOwner => _org?['owner_id'] == widget.userId;
 
   @override
@@ -59,7 +57,7 @@ class _MembersScreenState extends State<MembersScreen> {
   }
 
   Future<void> _openLast() async {
-    final id = await _storage.read(key: _storageKey);
+    final id = await OrganisationStore.last(widget.userId);
     if (id != null && mounted && _orgId.text.isEmpty) {
       _orgId.text = id;
       await _run(() => _open(id));
@@ -89,7 +87,7 @@ class _MembersScreenState extends State<MembersScreen> {
   Future<void> _open(String id) async {
     final org = await widget.api.getOrganisation(id);
     final members = await widget.api.getMembers(id);
-    await _storage.write(key: _storageKey, value: id);
+    await OrganisationStore.save(widget.userId, id);
     if (mounted) setState(() { _org = org; _members = members; });
   }
 

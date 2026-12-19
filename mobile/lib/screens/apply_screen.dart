@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
+import '../utils/validators.dart';
 import '../widgets/auth_widgets.dart';
 import '../widgets/ip_widgets.dart';
 
@@ -19,9 +20,6 @@ class ApplyScreen extends StatefulWidget {
 }
 
 class _ApplyScreenState extends State<ApplyScreen> {
-  // Même règle que l'API : au plus 2 décimales
-  static final _amountPattern = RegExp(r'^\d{1,8}(\.\d{1,2})?$');
-
   final _formKey = GlobalKey<FormState>();
   final _message = TextEditingController();
   late final _amount = TextEditingController(text: '${widget.offer['budget']}');
@@ -38,16 +36,13 @@ class _ApplyScreenState extends State<ApplyScreen> {
     super.dispose();
   }
 
-  /// Le clavier français propose la virgule, l'API attend un point.
-  String _normalized(String? v) => (v ?? '').trim().replaceAll(',', '.');
-
   Future<void> _submit() async {
     if (_loading || !_formKey.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     setState(() { _loading = true; _error = null; });
     try {
       await widget.api.apply(widget.offer['id'] as String, _message.text.trim(),
-          _normalized(_amount.text), int.parse(_days.text));
+          normalizedAmount(_amount.text), int.parse(_days.text));
       if (mounted) Navigator.pop(context, true);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -91,9 +86,7 @@ class _ApplyScreenState extends State<ApplyScreen> {
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12)),
                 ),
-                validator: (v) => (v ?? '').trim().length < 10
-                    ? 'Au moins 10 caractères.'
-                    : null,
+                validator: validateLength(10, 3000),
               ),
               const SizedBox(height: 12),
               IPTextField(
@@ -105,13 +98,7 @@ class _ApplyScreenState extends State<ApplyScreen> {
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp('[0-9.,]'))
                 ],
-                validator: (v) {
-                  final amount = _normalized(v);
-                  return _amountPattern.hasMatch(amount) &&
-                          double.parse(amount) > 0
-                      ? null
-                      : 'Montant invalide (ex. 1800 ou 1800.50).';
-                },
+                validator: validateAmount,
               ),
               const SizedBox(height: 12),
               IPTextField(
@@ -120,10 +107,7 @@ class _ApplyScreenState extends State<ApplyScreen> {
                 icon: Icons.timer_outlined,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                validator: (v) {
-                  final days = int.tryParse(v ?? '') ?? 0;
-                  return days < 1 || days > 365 ? 'Entre 1 et 365 jours.' : null;
-                },
+                validator: validateDays,
               ),
               const SizedBox(height: 10),
               Text(

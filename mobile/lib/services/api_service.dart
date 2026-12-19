@@ -121,6 +121,16 @@ class ApiService {
 
   Future<List<Map<String, dynamic>>> getOffers() => _list('/offers');
 
+  /// Toutes les offres de l'organisation, brouillons compris.
+  Future<List<Map<String, dynamic>>> getOrganisationOffers(String orgId) =>
+      _list('/organisations/$orgId/offers');
+
+  /// Crée un brouillon et renvoie son identifiant.
+  Future<String> createOffer(Map<String, dynamic> offer) async =>
+      (await request('POST', '/offers', body: offer))['id'] as String;
+
+  Future<void> publishOffer(String id) => request('POST', '/offers/$id/publish');
+
   /// [amount] reste une chaîne (« 1800.50 ») pour ne pas perdre de précision.
   Future<void> apply(
           String offerId, String message, String amount, int days) =>
