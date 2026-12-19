@@ -79,7 +79,10 @@ class SubmitButton extends StatelessWidget {
       {super.key, this.loading = false, required this.onPressed});
 
   @override
-  Widget build(BuildContext context) => IPButton(
+  Widget build(BuildContext context) => Semantics(
+      container: true, // bouton à part pour les lecteurs d'écran
+      button: true,
+      child: IPButton(
         onPressed: loading ? null : onPressed,
         child: loading
             ? const SizedBox(
@@ -92,7 +95,7 @@ class SubmitButton extends StatelessWidget {
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                     color: Colors.white)),
-      );
+      ));
 }
 
 /// Code à 6 chiffres de l'application d'authentification.

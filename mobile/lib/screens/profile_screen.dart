@@ -8,6 +8,7 @@ import '../utils/format.dart';
 import '../widgets/ip_widgets.dart';
 import 'history_screen.dart';
 import 'invoices_screen.dart';
+import 'missions_screen.dart';
 import 'my_applications_screen.dart';
 import 'offers_screen.dart';
 import 'security_screen.dart';
@@ -220,6 +221,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
             () => MyApplicationsScreen(api: widget.api),
           ),
         ],
+        _entry(
+          Icons.assignment_outlined,
+          'Mes missions',
+          'Livraison, confirmation, paiement',
+          const [Color(0xFFF59E0B), Color(0xFFEF4444)],
+          () => MissionsScreen(api: widget.api, userId: user['id'] as String),
+        ),
         _entry(
           Icons.receipt_long,
           'Mes factures',

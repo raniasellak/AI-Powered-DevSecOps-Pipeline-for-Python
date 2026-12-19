@@ -150,6 +150,14 @@ class ApiService {
     }
   }
 
+  // ── Missions ──────────────────────────────────────────────────────────────
+
+  Future<List<Map<String, dynamic>>> getMissions() => _list('/missions');
+
+  /// [action] : deliver, confirm ou approve-payment.
+  Future<void> missionAction(String id, String action) =>
+      request('POST', '/missions/$id/$action');
+
   // ── Factures ──────────────────────────────────────────────────────────────
 
   /// Toutes les factures du freelance connecté, payées ou en attente
