@@ -103,6 +103,18 @@ class MissionsApi {
 
   static Future<Map<String, dynamic>> approvePayment(String id) async =>
       await _post('/missions/$id/approve-payment') as Map<String, dynamic>;
+
+  // ── Paiement PayPal (module P4) ───────────────────────────────────────────
+
+  /// Crée le paiement (ou renvoie celui en attente). Aucun montant n'est
+  /// envoyé : l'API le lit sur la mission. Réponse : approve_url (lien
+  /// PayPal), amount, currency, fraud_score, fraud_reasons.
+  static Future<Map<String, dynamic>> pay(String id) async =>
+      await _post('/missions/$id/pay') as Map<String, dynamic>;
+
+  /// Deuxième accord finance, exigé par l'API au-dessus du seuil.
+  static Future<Map<String, dynamic>> secondApproval(String id) async =>
+      await _post('/missions/$id/second-approval') as Map<String, dynamic>;
 }
 
 /// Libellés français des statuts renvoyés par l'API.
