@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -23,11 +24,22 @@ class ApiService {
   const ApiService({this.client});
 
   /// Appelle l'API et renvoie le JSON décodé (null si la réponse est vide).
+  Future<dynamic> request(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    bool auth = true,
+    bool codeCheck = false,
+  }) async =>
+      _json(await _send(method, path,
+          body: body, auth: auth, codeCheck: codeCheck));
+
+  /// Envoie la requête ; toute réponse d'erreur devient une [ApiException].
   ///
   /// [auth] : joint le jeton de session, lu dans le stockage chiffré.
   /// [codeCheck] : la route répond aussi 401 pour un mauvais code MFA ; on
   /// affiche alors le message du backend au lieu de « Session expirée ».
-  Future<dynamic> request(
+  Future<http.Response> _send(
     String method,
     String path, {
     Map<String, dynamic>? body,
@@ -54,19 +66,24 @@ class ApiService {
       throw const ApiException('Serveur injoignable. Vérifiez la connexion.');
     }
 
-    dynamic data;
-    try {
-      if (res.bodyBytes.isNotEmpty) data = jsonDecode(utf8.decode(res.bodyBytes));
-    } on FormatException {
-      // réponse non JSON (proxy, page d'erreur) : message générique ci-dessous
-    }
-    if (res.statusCode < 400) return data;
+    if (res.statusCode < 400) return res;
     if (res.statusCode == 401 && auth && !codeCheck) {
       throw const ApiException('Session expirée, reconnectez-vous.');
     }
     throw ApiException(
-        _detail(data) ?? 'Erreur du serveur (${res.statusCode}).',
+        _detail(_json(res)) ?? 'Erreur du serveur (${res.statusCode}).',
         res.statusCode);
+  }
+
+  /// null si la réponse est vide ou n'est pas du JSON (proxy, page d'erreur).
+  static dynamic _json(http.Response res) {
+    try {
+      return res.bodyBytes.isEmpty
+          ? null
+          : jsonDecode(utf8.decode(res.bodyBytes));
+    } on FormatException {
+      return null;
+    }
   }
 
   /// « detail » est un texte, ou une liste d'erreurs de validation (422).
@@ -214,6 +231,9 @@ class ApiService {
       .where((e) => e['invoice'] != null)
       .map(InvoiceEntry.fromJson)
       .toList();
+
+  Future<Uint8List> getInvoicePdf(String id) async =>
+      (await _send('GET', '/v1/invoices/$id/pdf')).bodyBytes;
 
   /// Génère le lien de paiement signé
   Future<Map<String, dynamic>> getPayLink(String invoiceId) async =>
