@@ -86,6 +86,22 @@ class ApiService {
   Future<Map<String, dynamic>> getMe() async =>
       await request('GET', '/auth/me') as Map<String, dynamic>;
 
+  Future<void> register(String email, String password, String role) =>
+      request('POST', '/auth/register',
+          auth: false,
+          body: {'email': email, 'password': password, 'role': role});
+
+  Future<void> verifyEmail(String token) =>
+      request('GET', '/auth/verify-email?token=$token', auth: false);
+
+  Future<void> forgotPassword(String email) =>
+      request('POST', '/auth/forgot-password',
+          auth: false, body: {'email': email});
+
+  Future<void> resetPassword(String token, String password) =>
+      request('POST', '/auth/reset-password',
+          auth: false, body: {'token': token, 'new_password': password});
+
   // ── Factures ──────────────────────────────────────────────────────────────
 
   /// Toutes les factures du freelance connecté, payées ou en attente

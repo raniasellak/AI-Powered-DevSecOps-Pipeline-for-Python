@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/auth_widgets.dart';
 import '../widgets/ip_widgets.dart';
+import '../widgets/password_fields.dart';
+import 'forgot_password_screen.dart';
+import 'register_screen.dart';
 
 /// Écran de départ — reprend l'écran de connexion de l'app web (frontend/).
 class LoginScreen extends StatefulWidget {
@@ -19,7 +23,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   bool _loading = false;
-  bool _obscure = true;
   String? _error;
 
   @override
@@ -45,6 +48,9 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted) setState(() => _loading = false);
     }
   }
+
+  void _open(Widget screen) => Navigator.push(
+      context, MaterialPageRoute<void>(builder: (_) => screen));
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +80,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 28),
                   _form(),
                   const SizedBox(height: 16),
+                  TextButton(
+                    onPressed: () => _open(const RegisterScreen()),
+                    child: const Text('No account yet? Create one'),
+                  ),
                   TextButton(
                     onPressed: () => Navigator.pushNamed(context, '/pay'),
                     child: const Text('Payer avec un lien'),
@@ -118,27 +128,12 @@ class _LoginScreenState extends State<LoginScreen> {
                 label: 'Email address',
                 icon: Icons.email_outlined,
                 keyboardType: TextInputType.emailAddress,
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) return 'Email required';
-                  if (!v.contains('@')) return 'Invalid email';
-                  return null;
-                },
+                validator: validateEmail,
               ),
               const SizedBox(height: 14),
-              IPTextField(
+              PasswordField(
                 controller: _passwordCtrl,
                 label: 'Password',
-                icon: Icons.lock_outline,
-                obscure: _obscure,
-                suffix: IconButton(
-                  icon: Icon(
-                      _obscure
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined,
-                      color: AppTheme.textMuted,
-                      size: 20),
-                  onPressed: () => setState(() => _obscure = !_obscure),
-                ),
                 validator: (v) =>
                     (v == null || v.isEmpty) ? 'Password required' : null,
               ),
@@ -146,21 +141,16 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 14),
                 ErrorBanner(_error!),
               ],
-              const SizedBox(height: 20),
-              IPButton(
-                onPressed: _loading ? null : _submit,
-                child: _loading
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white))
-                    : const Text('Sign In',
-                        style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white)),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () =>
+                      _open(ForgotPasswordScreen(email: _emailCtrl.text.trim())),
+                  child: const Text('Forgot password?'),
+                ),
               ),
+              const SizedBox(height: 6),
+              SubmitButton('Sign In', loading: _loading, onPressed: _submit),
             ],
           ),
         ),
