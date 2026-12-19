@@ -14,7 +14,7 @@ void main() {
   Future<void> login(WidgetTester tester, MockClient client) async {
     await tester.pumpWidget(MaterialApp(
       home: LoginScreen(auth: AuthService(client: client)),
-      routes: {'/invoices': (_) => const Scaffold(body: Text('FACTURES'))},
+      routes: {'/profile': (_) => const Scaffold(body: Text('PROFIL'))},
     ));
     await tester.enterText(find.byType(TextFormField).first, 'a@example.com');
     await tester.enterText(find.byType(TextFormField).last, 'mot-de-passe-test');
@@ -22,7 +22,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('connexion réussie : jetons gardés, écran des factures', (tester) async {
+  testWidgets('connexion réussie : jetons gardés, écran du profil', (tester) async {
     late http.Request sent;
     await login(tester, MockClient((req) async {
       sent = req;
@@ -32,7 +32,7 @@ void main() {
     expect(sent.url.path, '/auth/login');
     expect(sent.bodyFields,
         {'username': 'a@example.com', 'password': 'mot-de-passe-test'});
-    expect(find.text('FACTURES'), findsOneWidget);
+    expect(find.text('PROFIL'), findsOneWidget);
     expect(await AuthService.getAccessToken(), 'acces');
   });
 
@@ -46,7 +46,7 @@ void main() {
     await login(tester, MockClient((_) async => http.Response(
         jsonEncode({'access_token': 'temp', 'refresh_token': '', 'mfa_required': true}),
         200)));
-    expect(find.text('FACTURES'), findsNothing);
+    expect(find.text('PROFIL'), findsNothing);
     expect(await AuthService.getAccessToken(), isNull);
   });
 

@@ -36,7 +36,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await _auth.login(_emailCtrl.text.trim(), _passwordCtrl.text);
       if (!mounted) return;
-      Navigator.pushReplacementNamed(context, '/invoices');
+      Navigator.pushReplacementNamed(context, '/profile');
     } on AuthException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../models/invoice_entry.dart';
 import '../services/api_service.dart';
-import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../widgets/invoice_card.dart';
@@ -45,12 +44,6 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     _load();
   }
 
-  Future<void> _logout() async {
-    await AuthService().logout();
-    if (!mounted) return;
-    Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
-  }
-
   double _sum(bool paid) => _invoices
       .where((i) => i.isPaid == paid)
       .fold(0, (total, i) => total + i.total);
@@ -59,21 +52,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg(context),
-      appBar: AppBar(
-        title: const Text('Mes Factures'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.history),
-            tooltip: 'Historique',
-            onPressed: () => Navigator.pushNamed(context, '/history'),
-          ),
-          IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Déconnexion',
-            onPressed: _logout,
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Mes Factures')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
