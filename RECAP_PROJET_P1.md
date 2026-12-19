@@ -44,7 +44,7 @@
 - Endpoint `/auth/verify-email?token=...` ✅
 - Endpoint `/auth/resend-verification` ✅
 - **12 tests passent** ✅
-- **Testé end-to-end** : email reçu sur `chaimacharif37@gmail.com` ✅
+- **Testé end-to-end** : email reçu et vérifié ✅
 
 ---
 

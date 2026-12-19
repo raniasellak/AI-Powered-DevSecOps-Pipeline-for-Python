@@ -55,7 +55,7 @@
 
 ---
 
-### P2 — CI/CD + SAST (Rania Sellak)
+### P2 — CI/CD + SAST + Missions (P2)
 
 Basé sur analyse branche `feature/devsecops-security-pipeline` + CI dans `main` :
 
@@ -182,7 +182,7 @@ Ouvrir https://www.threatdragon.com → Open → `devsecops/threat-model/invoice
 | Personne | Rôle | Tâches | Livré | Tests |
 |----------|------|--------|-------|-------|
 | **P1 (Toi)** | Auth + IA + Monitoring | 16 tâches | ✅ 100% | 64/64 ✅ |
-| **P2 (Rania)** | CI/CD + SAST + Missions | 6 éléments | ✅ 100% | branch pushée |
+| **P2** | CI/CD + SAST + Missions | 6 éléments | ✅ 100% | branch pushée |
 | **P3** | Docker + Infra + Invoices | 8 éléments | ✅ 100% | branch pushée |
 | **P4** | Paiements PayPal + Fraude | 3 éléments | ⏳ À vérifier | branch à confirmer |
 

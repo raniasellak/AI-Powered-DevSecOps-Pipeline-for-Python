@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../theme/app_theme.dart';
@@ -7,7 +7,7 @@ import '../widgets/password_strength.dart';
 import 'login_screen.dart';
 import 'home_screen.dart';
 
-const String _baseUrl = 'http://localhost:8000';
+import '../services/api_service.dart' show baseUrl;
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -51,7 +51,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     setState(() { _loading = true; _error = null; });
     try {
       final r = await http.post(
-        Uri.parse('$_baseUrl/auth/register'),
+        Uri.parse('${baseUrl}/auth/register'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'email': _emailCtrl.text.trim(), 'password': _passwordCtrl.text, 'role': _role}),
       );
@@ -65,7 +65,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             : d?.toString() ?? 'Unknown error');
       }
     } catch (e) {
-      setState(() => _error = 'Network error — is the server running on localhost:8000?');
+      setState(() => _error = 'Network error â€” is the server running on the API server.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -368,3 +368,5 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 }
+
+

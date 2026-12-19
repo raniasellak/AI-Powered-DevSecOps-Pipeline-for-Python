@@ -1,31 +1,61 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-const String baseUrl = 'http://localhost:8000';
+// ── URL de l'API par environnement ──────────────────────────────────────────
+//
+// En développement local  : http://localhost:8000
+// En production / staging : https://invoicepay-api.onrender.com   (ou variable d'env)
+//
+// Pour changer l'environnement, modifier la constante _kApiBase ci-dessous
+// ou injecter via --dart-define=API_BASE_URL=https://...
+//
+// Ne jamais coder une URL de production en http:// — les tokens transiteraient
+// en clair sur le réseau (R18, OWASP M9).
+
+const String _kApiBase = String.fromEnvironment(
+  'API_BASE_URL',
+  defaultValue: 'http://localhost:8000',
+);
+
+/// URL de base exposée aux autres modules.
+const String baseUrl = _kApiBase;
+
+// ── Stockage sécurisé des tokens ───────────────────────────────────────────
+//
+// flutter_secure_storage chiffre les valeurs :
+//   - Android : Android Keystore
+//   - iOS     : Keychain
+//   - Web     : localStorage + clé AES générée en mémoire (acceptable en dev)
+//
+// SharedPreferences stockait les tokens en clair dans les préférences de
+// l'application, lisibles sans root sur certains appareils (R18, CWE-312).
+
+const _storage = FlutterSecureStorage();
 
 class ApiService {
-  static const String baseUrl = 'http://localhost:8000';
+  static const String baseUrl = _kApiBase;
   static final ApiService instance = ApiService._();
   ApiService._();
 
   // ── Token storage ──────────────────────────────────────────────────────────
 
   static Future<void> saveTokens(String access, String refresh) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('access_token', access);
-    await prefs.setString('refresh_token', refresh);
+    await _storage.write(key: 'access_token', value: access);
+    await _storage.write(key: 'refresh_token', value: refresh);
   }
 
   static Future<String?> getAccessToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('access_token');
+    return _storage.read(key: 'access_token');
+  }
+
+  static Future<String?> getRefreshToken() async {
+    return _storage.read(key: 'refresh_token');
   }
 
   static Future<void> clearTokens() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('access_token');
-    await prefs.remove('refresh_token');
+    await _storage.delete(key: 'access_token');
+    await _storage.delete(key: 'refresh_token');
   }
 
   static Map<String, String> get _jsonHeaders => {
@@ -87,8 +117,7 @@ class ApiService {
 
   /// Logout
   static Future<void> logout() async {
-    final prefs = await SharedPreferences.getInstance();
-    final refresh = prefs.getString('refresh_token') ?? '';
+    final refresh = await getRefreshToken() ?? '';
     final headers = await authHeaders();
     await http.post(
       Uri.parse('$baseUrl/auth/logout'),
