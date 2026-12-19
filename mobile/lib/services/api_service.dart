@@ -131,6 +131,13 @@ class ApiService {
 
   Future<void> publishOffer(String id) => request('POST', '/offers/$id/publish');
 
+  Future<List<Map<String, dynamic>>> getOfferApplications(String offerId) =>
+      _list('/offers/$offerId/applications');
+
+  /// Retenir une candidature crée la mission et refuse les autres.
+  Future<void> decideApplication(String id, {required bool accept}) =>
+      request('POST', '/applications/$id/${accept ? 'accept' : 'reject'}');
+
   /// [amount] reste une chaîne (« 1800.50 ») pour ne pas perdre de précision.
   Future<void> apply(
           String offerId, String message, String amount, int days) =>

@@ -12,13 +12,15 @@ import '../widgets/status_chip.dart';
 import 'members_screen.dart';
 import 'offer_form_screen.dart';
 import 'offers_screen.dart';
+import 'received_applications_screen.dart';
 
 typedef _Data = ({
   Map<String, dynamic> organisation,
   List<Map<String, dynamic>> offers
 });
 
-/// Offres de l'organisation ouverte : en créer une, la publier.
+/// Offres de l'organisation ouverte : en créer une, la publier, choisir un
+/// freelance.
 class MyOffersScreen extends StatefulWidget {
   final ApiService api;
   final String userId;
@@ -88,6 +90,15 @@ class _MyOffersScreenState extends State<MyOffersScreen> {
     }
     _busyId = null;
     _refresh();
+  }
+
+  Future<void> _openApplications(Map<String, dynamic> offer) async {
+    await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+            builder: (_) =>
+                ReceivedApplicationsScreen(offer: offer, api: widget.api)));
+    _refresh(); // l'offre a pu être attribuée
   }
 
   @override
@@ -170,11 +181,14 @@ class _MyOffersScreenState extends State<MyOffersScreen> {
                     fontWeight: FontWeight.w800, color: AppTheme.primary)),
             const SizedBox(height: 10),
             OfferMeta(offer),
-            if (status == 'draft') ...[
-              const SizedBox(height: 14),
+            const SizedBox(height: 14),
+            if (status == 'draft')
               SubmitButton('Publier',
-                  loading: _busyId == id, onPressed: () => _publish(id)),
-            ],
+                  loading: _busyId == id, onPressed: () => _publish(id))
+            else
+              OutlinedButton(
+                  onPressed: () => _openApplications(offer),
+                  child: const Text('Voir les candidatures')),
           ],
         ),
       ),
