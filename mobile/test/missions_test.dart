@@ -70,6 +70,30 @@ void main() {
     expect(find.text('Votre rôle ne permet pas cette action.'), findsOneWidget);
   });
 
+  testWidgets('noter une mission payée : étoiles obligatoires',
+      (tester) async {
+    final posts = await pump(tester, 'autre', [mission('paid')]);
+    await tester.tap(find.text('Noter le freelance'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Envoyer mon avis'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Choisissez une note'), findsOneWidget);
+    expect(posts, isEmpty);
+
+    await tester.tap(find.byTooltip('4 étoiles'));
+    await tester.pump();
+    expect(find.byIcon(Icons.star_rounded), findsNWidgets(4));
+    await tester.tap(find.text('Envoyer mon avis'));
+    await tester.pumpAndSettle();
+    expect(posts, ['/missions/m1/review']);
+    expect(find.text('Vous avez noté cette mission.'), findsOneWidget);
+  });
+
+  testWidgets('le freelance ne se note pas lui-même', (tester) async {
+    await pump(tester, 'moi', [mission('paid')]);
+    expect(find.text('Noter le freelance'), findsNothing);
+  });
+
   testWidgets('paiement déjà approuvé : plus d\'action', (tester) async {
     await pump(tester, 'autre', [mission('confirmed', approvedBy: 'f')]);
     expect(find.textContaining('Paiement approuvé'), findsOneWidget);

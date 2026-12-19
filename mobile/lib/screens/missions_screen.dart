@@ -8,6 +8,7 @@ import '../widgets/confirm_dialog.dart';
 import '../widgets/ip_widgets.dart';
 import '../widgets/load_view.dart';
 import '../widgets/status_chip.dart';
+import 'review_screen.dart';
 
 /// Missions du freelance connecté et des organisations dont il est membre.
 ///
@@ -15,6 +16,7 @@ import '../widgets/status_chip.dart';
 /// - freelance de la mission : marquer comme livrée
 /// - owner / manager : confirmer la livraison
 /// - finance : approuver le paiement
+/// - owner / manager : noter le freelance une fois la mission payée
 class MissionsScreen extends StatefulWidget {
   final ApiService api;
   final String userId;
@@ -34,6 +36,9 @@ class _MissionsScreenState extends State<MissionsScreen> {
     'paid': 'Payée',
   };
   String? _busyId;
+  // L'API ne dit pas si une mission est déjà notée : on retient celles
+  // notées depuis cet écran.
+  final _reviewed = <String>{};
 
   Future<void> _run(String id, String action, String question, String success,
       Future<void> Function() reload) async {
@@ -55,6 +60,17 @@ class _MissionsScreenState extends State<MissionsScreen> {
     if (!mounted) return;
     setState(() => _busyId = null);
     await reload(); // même après un refus : la mission a pu changer
+  }
+
+  Future<void> _review(Map<String, dynamic> mission) async {
+    final sent = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+            builder: (_) => ReviewScreen(mission: mission, api: widget.api)));
+    if (sent != true || !mounted) return;
+    setState(() => _reviewed.add(mission['id'] as String));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Avis envoyé, merci.')));
   }
 
   @override
@@ -147,6 +163,17 @@ class _MissionsScreenState extends State<MissionsScreen> {
   Widget _action(Map<String, dynamic> m, bool isFreelance,
       Future<void> Function() reload) {
     final id = m['id'] as String;
+    if (m['status'] == 'paid' && !isFreelance) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: _reviewed.contains(id)
+            ? const SuccessBanner('Vous avez noté cette mission.')
+            : OutlinedButton.icon(
+                onPressed: () => _review(m),
+                icon: const Icon(Icons.star_outline_rounded),
+                label: const Text('Noter le freelance')),
+      );
+    }
     final approved = m['payment_approved_by_id'] != null;
     final next = switch ((m['status'], isFreelance)) {
       ('pending', true) => (

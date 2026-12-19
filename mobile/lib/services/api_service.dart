@@ -175,6 +175,13 @@ class ApiService {
   Future<void> missionAction(String id, String action) =>
       request('POST', '/missions/$id/$action');
 
+  /// Avis de l'entreprise sur une mission payée, une seule fois.
+  Future<void> reviewMission(String id, int rating, String comment) =>
+      request('POST', '/missions/$id/review', body: {
+        'rating': rating,
+        if (comment.isNotEmpty) 'comment': comment,
+      });
+
   // ── Organisations ─────────────────────────────────────────────────────────
 
   Future<Map<String, dynamic>> createOrganisation(String name) async =>
