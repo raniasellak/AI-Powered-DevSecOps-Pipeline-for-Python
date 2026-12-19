@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../theme/app_theme.dart';
 
 /// Écran P3 — Historique des missions payées (dossier vérifiable)
 class HistoryScreen extends StatefulWidget {
@@ -10,7 +11,7 @@ class HistoryScreen extends StatefulWidget {
 }
 
 class _HistoryScreenState extends State<HistoryScreen> {
-  final _api = const ApiService('TOKEN_PLACEHOLDER');
+  final _api = const ApiService();
   List<dynamic> _entries = [];
   bool _loading = false;
   String? _error;
@@ -83,7 +84,7 @@ class _HistoryCard extends StatelessWidget {
             ),
           if (proof != null)
             ListTile(
-              leading: const Icon(Icons.link, color: Color(0xFF1A73E8)),
+              leading: const Icon(Icons.link, color: AppTheme.primary),
               title: const Text('Preuve blockchain'),
               subtitle: Text('TX : ${proof['tx_hash']?.substring(0, 16) ?? '—'}...'),
               onTap: () => _showProof(context, proof),

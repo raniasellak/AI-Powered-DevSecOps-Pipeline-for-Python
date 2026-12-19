@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../theme/app_theme.dart';
 
 /// Écran P3 — Page de paiement par lien signé
 /// Accessible via /pay?token=xxx (lien reçu par email)
@@ -12,7 +13,7 @@ class PayLinkScreen extends StatefulWidget {
 
 class _PayLinkScreenState extends State<PayLinkScreen> {
   // Pas besoin d'auth — le token est dans l'URL
-  final _api = const ApiService('');
+  final _api = const ApiService();
   Map<String, dynamic>? _invoice;
   bool _loading = false;
   String? _error;
@@ -86,7 +87,7 @@ class _PayView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.receipt_long, size: 48, color: Color(0xFF1A73E8)),
+          const Icon(Icons.receipt_long, size: 48, color: AppTheme.primary),
           const SizedBox(height: 16),
           Text('Facture $number',
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),

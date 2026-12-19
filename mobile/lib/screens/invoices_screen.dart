@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../services/auth_service.dart';
+import '../theme/app_theme.dart';
 
 /// Écran P3 — Liste des factures du freelance connecté
 class InvoicesScreen extends StatefulWidget {
@@ -10,8 +12,7 @@ class InvoicesScreen extends StatefulWidget {
 }
 
 class _InvoicesScreenState extends State<InvoicesScreen> {
-  // TODO: récupérer le token depuis le provider d'auth (P1)
-  final _api = const ApiService('TOKEN_PLACEHOLDER');
+  final _api = const ApiService();
   List<dynamic> _invoices = [];
   bool _loading = false;
   String? _error;
@@ -26,6 +27,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     setState(() { _loading = true; _error = null; });
     try {
       final history = await _api.getHistory();
+      if (!mounted) return;
       setState(() {
         _invoices = history
             .where((e) => e['invoice'] != null)
@@ -33,10 +35,16 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
             .toList();
       });
     } catch (e) {
-      setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = e.toString());
     } finally {
-      setState(() => _loading = false);
+      if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _logout() async {
+    await AuthService().logout();
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
   }
 
   @override
@@ -49,6 +57,11 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
             icon: const Icon(Icons.history),
             tooltip: 'Historique',
             onPressed: () => Navigator.pushNamed(context, '/history'),
+          ),
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Déconnexion',
+            onPressed: _logout,
           ),
         ],
       ),
@@ -87,7 +100,7 @@ class _InvoiceCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: ListTile(
-        leading: const Icon(Icons.receipt_long, color: Color(0xFF1A73E8)),
+        leading: const Icon(Icons.receipt_long, color: AppTheme.primary),
         title: Text(number, style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text('$amount MAD'),
         trailing: used
@@ -129,6 +142,7 @@ class _InvoiceCard extends StatelessWidget {
         ),
       );
     } catch (e) {
+      if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Erreur : $e')),
       );

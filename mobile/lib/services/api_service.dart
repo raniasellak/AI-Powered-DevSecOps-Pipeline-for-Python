@@ -1,22 +1,27 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
-const String _baseUrl = 'http://localhost:8000/v1';
+import 'auth_service.dart';
+
+const String _baseUrl = '$apiBaseUrl/v1';
 
 class ApiService {
-  final String token;
-  const ApiService(this.token);
+  const ApiService();
 
-  Map<String, String> get _headers => {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-      };
+  // Jeton lu à chaque appel dans le stockage chiffré
+  Future<Map<String, String>> _headers() async {
+    final token = await AuthService.getAccessToken();
+    return {
+      if (token != null) 'Authorization': 'Bearer $token',
+      'Content-Type': 'application/json',
+    };
+  }
 
   // Récupère les factures d'une mission
   Future<Map<String, dynamic>> getInvoice(String invoiceId) async {
     final res = await http.get(
       Uri.parse('$_baseUrl/invoices/$invoiceId'),
-      headers: _headers,
+      headers: await _headers(),
     );
     _check(res);
     return jsonDecode(res.body);
@@ -26,7 +31,7 @@ class ApiService {
   Future<Map<String, dynamic>> getPayLink(String invoiceId) async {
     final res = await http.post(
       Uri.parse('$_baseUrl/invoices/$invoiceId/pay-link'),
-      headers: _headers,
+      headers: await _headers(),
     );
     _check(res);
     return jsonDecode(res.body);
@@ -48,7 +53,7 @@ class ApiService {
   Future<List<dynamic>> getHistory() async {
     final res = await http.get(
       Uri.parse('$_baseUrl/me/history'),
-      headers: _headers,
+      headers: await _headers(),
     );
     _check(res);
     return jsonDecode(res.body);
@@ -58,13 +63,16 @@ class ApiService {
   Future<Map<String, dynamic>> getProof(String invoiceId) async {
     final res = await http.get(
       Uri.parse('$_baseUrl/invoices/$invoiceId/proof'),
-      headers: _headers,
+      headers: await _headers(),
     );
     _check(res);
     return jsonDecode(res.body);
   }
 
   void _check(http.Response res) {
+    if (res.statusCode == 401) {
+      throw const AuthException('Session expirée, reconnectez-vous.');
+    }
     if (res.statusCode >= 400) {
       throw Exception('Erreur API ${res.statusCode}: ${res.body}');
     }
