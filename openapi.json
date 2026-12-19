@@ -2755,6 +2755,37 @@
         ]
       }
     },
+    "/v1/me/invoices": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "Get My Invoices",
+        "description": "Retourne toutes les factures du freelance connecté, payées ou en attente\n(statut porté par mission.status), de la plus récente à la plus ancienne.\nFiltré sur l'utilisateur du jeton : aucun identifiant à fournir (pas d'IDOR).",
+        "operationId": "get_my_invoices_v1_me_invoices_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HistoryEntry"
+                  },
+                  "type": "array",
+                  "title": "Response Get My Invoices V1 Me Invoices Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/v1/audit-logs": {
       "get": {
         "tags": [
