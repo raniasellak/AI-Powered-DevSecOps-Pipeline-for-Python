@@ -8,6 +8,7 @@ import '../utils/format.dart';
 import '../widgets/ip_widgets.dart';
 import 'history_screen.dart';
 import 'invoices_screen.dart';
+import 'members_screen.dart';
 import 'missions_screen.dart';
 import 'my_applications_screen.dart';
 import 'offers_screen.dart';
@@ -205,6 +206,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
 
   List<Widget> _menu(Map<String, dynamic> user) => [
+        if (user['role'] == 'entreprise')
+          _entry(
+            Icons.group,
+            'Gérer les membres',
+            'Inviter, gérer les rôles',
+            const [AppTheme.primary, Color(0xFF3B82F6)],
+            () => MembersScreen(api: widget.api, userId: user['id'] as String),
+          ),
         if (user['role'] == 'freelance') ...[
           _entry(
             Icons.work_outline,

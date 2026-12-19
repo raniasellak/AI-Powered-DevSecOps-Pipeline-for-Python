@@ -102,6 +102,7 @@ class AppTheme {
     cardColor: bgWhite,
     dialogTheme: const DialogThemeData(backgroundColor: bgWhite),
     inputDecorationTheme: _inputTheme(border, text, textMuted, bgWhite),
+    segmentedButtonTheme: _segmentedTheme(border, text),
   );
 
   // ── Dark theme ────────────────────────────────────────────────────────────
@@ -124,7 +125,16 @@ class AppTheme {
     cardColor: dbgWhite,
     dialogTheme: const DialogThemeData(backgroundColor: dbgWhite),
     inputDecorationTheme: _inputTheme(dborder, dtext, dtextMuted, dbgCard),
+    segmentedButtonTheme: _segmentedTheme(dborder, dtext),
   );
+
+  static SegmentedButtonThemeData _segmentedTheme(Color bdr, Color txt) =>
+    SegmentedButtonThemeData(style: SegmentedButton.styleFrom(
+      foregroundColor: txt,
+      selectedForegroundColor: Colors.white,
+      selectedBackgroundColor: primary,
+      side: BorderSide(color: bdr, width: 1.5),
+    ));
 
   static TextTheme _textTheme(Color base, Color mid) => TextTheme(
     displayLarge:  TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w900, color: base),

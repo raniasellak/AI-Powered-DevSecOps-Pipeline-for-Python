@@ -158,6 +158,26 @@ class ApiService {
   Future<void> missionAction(String id, String action) =>
       request('POST', '/missions/$id/$action');
 
+  // ── Organisations ─────────────────────────────────────────────────────────
+
+  Future<Map<String, dynamic>> createOrganisation(String name) async =>
+      await request('POST', '/organisations/', body: {'name': name})
+          as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> getOrganisation(String id) async =>
+      await request('GET', '/organisations/$id') as Map<String, dynamic>;
+
+  Future<List<Map<String, dynamic>>> getMembers(String orgId) =>
+      _list('/organisations/$orgId/members');
+
+  /// [role] : manager ou finance.
+  Future<void> inviteMember(String orgId, String email, String role) =>
+      request('POST', '/organisations/$orgId/members',
+          body: {'email': email, 'org_role': role});
+
+  Future<void> removeMember(String orgId, String memberId) =>
+      request('DELETE', '/organisations/$orgId/members/$memberId');
+
   // ── Factures ──────────────────────────────────────────────────────────────
 
   /// Toutes les factures du freelance connecté, payées ou en attente
