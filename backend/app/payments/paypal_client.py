@@ -78,6 +78,8 @@ def create_order(
                     "return_url": settings.payment_return_url,
                     "cancel_url": settings.payment_cancel_url,
                     "user_action": "PAY_NOW",
+                    # Page de connexion PayPal d'abord (sinon formulaire carte invite)
+                    "landing_page": "LOGIN",
                 }
             }
         },

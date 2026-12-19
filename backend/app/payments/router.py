@@ -26,8 +26,7 @@ from ..auth.models import User
 from ..config import settings
 from ..database import get_db
 from ..missions import models as mission_models
-from ..organizations.deps import not_found, require_org_role
-from ..organizations.models import FINANCE
+from ..organisations.deps import FINANCE, not_found, require_org_role
 from . import fraud, models, paypal_client, schemas
 
 router = APIRouter(tags=["payments"])

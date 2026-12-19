@@ -13,11 +13,10 @@ from decimal import Decimal
 import httpx
 import pytest
 
-from backend.app.auth.models import User
+from backend.app.auth.models import Organisation, User
 from backend.app.config import settings
 from backend.app.database import SessionLocal
 from backend.app.missions import models as mission_models
-from backend.app.organizations.models import Organization
 from backend.app.payments import paypal_client
 from backend.app.payments.models import (
     PAYMENT_CAPTURED,
@@ -64,14 +63,16 @@ def paypal(monkeypatch):
 def payment(client):
     """Mission confirmee de 1800.00 avec un paiement PayPal en attente."""
     with SessionLocal() as db:
-        org = Organization(name="A")
         users = [
             User(email=f"{n}@a.com", password_hash="non-utilise", role="entreprise")
             for n in ("manager", "finance", "freelance")
         ]
-        db.add_all([org, *users])
+        db.add_all(users)
         db.flush()
         manager, finance, freelance = users
+        org = Organisation(name="A", owner_id=manager.id)
+        db.add(org)
+        db.flush()
         mission = mission_models.Mission(
             title="Logo",
             amount=Decimal("1800.00"),

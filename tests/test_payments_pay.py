@@ -12,17 +12,12 @@ from decimal import Decimal
 import httpx
 import pytest
 
-from backend.app.auth.models import User
+from backend.app.auth.models import Organisation, OrganisationMember, User
 from backend.app.auth.security import create_access_token
 from backend.app.config import settings
 from backend.app.database import SessionLocal
 from backend.app.missions import models as mission_models
-from backend.app.organizations.models import (
-    FINANCE,
-    MANAGER,
-    Membership,
-    Organization,
-)
+from backend.app.organisations.deps import FINANCE, MANAGER
 from backend.app.payments import paypal_client
 from backend.app.payments.models import PAYMENT_FAILED, Payment
 
@@ -60,7 +55,7 @@ def _user(db, email, role="entreprise") -> User:
 
 
 def _member(db, user, org, role):
-    db.add(Membership(user_id=user.id, organization_id=org.id, role=role))
+    db.add(OrganisationMember(user_id=user.id, organisation_id=org.id, org_role=role))
 
 
 @pytest.fixture
@@ -68,14 +63,15 @@ def world(client):
     """Entreprise A (manager + 2 finance), entreprise B, un freelance, une mission
     confirmee et approuvee de 1800.00."""
     with SessionLocal() as db:
-        org_a, org_b = Organization(name="A"), Organization(name="B")
-        db.add_all([org_a, org_b])
-        db.flush()
         manager = _user(db, "manager@a.com")
         finance = _user(db, "finance@a.com")
         finance2 = _user(db, "finance2@a.com")
         finance_b = _user(db, "finance@b.com")
         freelance = _user(db, "freelance@x.com", "freelance")
+        org_a = Organisation(name="A", owner_id=manager.id)
+        org_b = Organisation(name="B", owner_id=finance_b.id)
+        db.add_all([org_a, org_b])
+        db.flush()
         _member(db, manager, org_a, MANAGER)
         _member(db, finance, org_a, FINANCE)
         _member(db, finance2, org_a, FINANCE)
@@ -335,6 +331,8 @@ def test_client_paypal_envoie_montant_et_cle(monkeypatch):
     assert seen["headers"]["PayPal-Request-Id"] == "cle-1"
     unit = seen["body"]["purchase_units"][0]
     assert unit["amount"] == {"currency_code": "EUR", "value": "1800.00"}
+    context = seen["body"]["payment_source"]["paypal"]["experience_context"]
+    assert context["landing_page"] == "LOGIN"
 
 
 def test_client_paypal_refuse_sans_identifiants(monkeypatch):

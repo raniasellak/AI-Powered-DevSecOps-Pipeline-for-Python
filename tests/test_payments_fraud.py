@@ -7,10 +7,9 @@ from decimal import Decimal
 
 import pytest
 
-from backend.app.auth.models import User
+from backend.app.auth.models import Organisation, User
 from backend.app.database import SessionLocal
 from backend.app.missions.models import MISSION_CONFIRMED, Mission
-from backend.app.organizations.models import Organization
 from backend.app.payments import fraud
 from backend.app.payments.models import PAYMENT_CAPTURED, PAYMENT_PENDING, Payment
 
@@ -21,10 +20,13 @@ LONG_AGO = datetime.now(UTC) - timedelta(days=2)
 def db(client):
     """Entreprises A et B, un freelance deja paye 3 fois 1000.00 par A."""
     with SessionLocal() as session:
-        org_a, org_b = Organization(name="A"), Organization(name="B")
         manager = User(email="m@a.com", password_hash="non-utilise", role="entreprise")
         freelance = User(email="f@x.com", password_hash="non-utilise", role="freelance")
-        session.add_all([org_a, org_b, manager, freelance])
+        session.add_all([manager, freelance])
+        session.flush()
+        org_a = Organisation(name="A", owner_id=manager.id)
+        org_b = Organisation(name="B", owner_id=manager.id)
+        session.add_all([org_a, org_b])
         session.flush()
         session.info.update(org_a=org_a, org_b=org_b, user=manager, freelance=freelance)
         for _ in range(3):
