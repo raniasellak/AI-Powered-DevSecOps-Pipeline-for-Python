@@ -8,6 +8,8 @@ import '../utils/format.dart';
 import '../widgets/ip_widgets.dart';
 import 'history_screen.dart';
 import 'invoices_screen.dart';
+import 'my_applications_screen.dart';
+import 'offers_screen.dart';
 import 'security_screen.dart';
 
 /// Accueil après connexion : compte et menu (repris de l'app web)
@@ -202,6 +204,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
 
   List<Widget> _menu(Map<String, dynamic> user) => [
+        if (user['role'] == 'freelance') ...[
+          _entry(
+            Icons.work_outline,
+            'Offres de missions',
+            'Parcourir les offres et postuler',
+            const [AppTheme.primary, Color(0xFF8B5CF6)],
+            () => OffersScreen(api: widget.api),
+          ),
+          _entry(
+            Icons.send_outlined,
+            'Mes candidatures',
+            'Suivre le statut de vos candidatures',
+            const [Color(0xFF8B5CF6), Color(0xFF3B82F6)],
+            () => MyApplicationsScreen(api: widget.api),
+          ),
+        ],
         _entry(
           Icons.receipt_long,
           'Mes factures',

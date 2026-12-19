@@ -8,7 +8,8 @@ import 'auth_service.dart';
 /// Refus de l'API ; le message peut être affiché tel quel.
 class ApiException implements Exception {
   final String message;
-  const ApiException(this.message);
+  final int? status;
+  const ApiException(this.message, [this.status]);
 
   @override
   String toString() => message;
@@ -64,7 +65,8 @@ class ApiService {
       throw const ApiException('Session expirée, reconnectez-vous.');
     }
     throw ApiException(
-        _detail(data) ?? 'Erreur du serveur (${res.statusCode}).');
+        _detail(data) ?? 'Erreur du serveur (${res.statusCode}).',
+        res.statusCode);
   }
 
   /// « detail » est un texte, ou une liste d'erreurs de validation (422).
@@ -114,6 +116,39 @@ class ApiService {
 
   Future<void> disableMfa(String code) => request('DELETE', '/auth/mfa/disable',
       body: {'code': code}, codeCheck: true);
+
+  // ── Offres et candidatures ────────────────────────────────────────────────
+
+  Future<List<Map<String, dynamic>>> getOffers() => _list('/offers');
+
+  /// [amount] reste une chaîne (« 1800.50 ») pour ne pas perdre de précision.
+  Future<void> apply(
+          String offerId, String message, String amount, int days) =>
+      request('POST', '/offers/$offerId/applications', body: {
+        'message': message,
+        'proposed_amount': amount,
+        'delivery_days': days,
+      });
+
+  /// Candidatures du freelance connecté, les plus récentes d'abord, avec le
+  /// titre de l'offre (« offer_title »).
+  Future<List<Map<String, dynamic>>> getMyApplications() async {
+    final apps = await _list('/applications/me')
+      ..sort((a, b) =>
+          (b['created_at'] as String).compareTo(a['created_at'] as String));
+    return Future.wait(apps.map(
+        (a) async => {...a, 'offer_title': await _offerTitle(a['offer_id'])}));
+  }
+
+  Future<String> _offerTitle(String id) async {
+    try {
+      return (await request('GET', '/offers/$id'))['title'] as String;
+    } on ApiException catch (e) {
+      // Une offre attribuée ou annulée n'est plus publique.
+      if (e.status == 404) return 'Offre clôturée';
+      rethrow;
+    }
+  }
 
   // ── Factures ──────────────────────────────────────────────────────────────
 

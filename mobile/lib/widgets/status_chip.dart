@@ -1,6 +1,20 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
+const _labels = {
+  'draft': 'Brouillon',
+  'published': 'Publiée',
+  'assigned': 'Attribuée',
+  'cancelled': 'Annulée',
+  'expired': 'Expirée',
+  'pending': 'En attente',
+  'accepted': 'Retenue',
+  'rejected': 'Refusée',
+};
+
+/// Libellé français d'un statut d'offre ou de candidature.
+String statusLabel(String status) => _labels[status] ?? status;
+
 /// Pastille de statut (offre, candidature, mission).
 class StatusChip extends StatelessWidget {
   final String label;

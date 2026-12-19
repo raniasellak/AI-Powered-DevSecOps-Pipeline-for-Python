@@ -319,3 +319,35 @@ class SuccessBanner extends StatelessWidget {
   }
 }
 
+class EmptyState extends StatelessWidget {
+  final IconData icon;
+  final String title, subtitle;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  const EmptyState({super.key, required this.icon, required this.title,
+      required this.subtitle, this.actionLabel, this.onAction});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(child: Padding(
+      padding: const EdgeInsets.all(40),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 72, height: 72,
+          decoration: const BoxDecoration(color: AppTheme.primaryLight, shape: BoxShape.circle),
+          child: Icon(icon, color: AppTheme.primary, size: 34)),
+        const SizedBox(height: 16),
+        Text(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700,
+            color: AppTheme.textColor(context))),
+        const SizedBox(height: 6),
+        Text(subtitle, textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, color: AppTheme.textMutedColor(context), height: 1.5)),
+        if (actionLabel != null) ...[
+          const SizedBox(height: 20),
+          IPButton(onPressed: onAction, height: 42,
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text(actionLabel!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)))),
+        ],
+      ]),
+    ));
+  }
+}
