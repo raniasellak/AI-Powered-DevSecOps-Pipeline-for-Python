@@ -103,6 +103,7 @@ class AppTheme {
     dialogTheme: const DialogThemeData(backgroundColor: bgWhite),
     inputDecorationTheme: _inputTheme(border, text, textMuted, bgWhite),
     segmentedButtonTheme: _segmentedTheme(border, text),
+    outlinedButtonTheme: _outlinedTheme(border),
   );
 
   // ── Dark theme ────────────────────────────────────────────────────────────
@@ -126,7 +127,14 @@ class AppTheme {
     dialogTheme: const DialogThemeData(backgroundColor: dbgWhite),
     inputDecorationTheme: _inputTheme(dborder, dtext, dtextMuted, dbgCard),
     segmentedButtonTheme: _segmentedTheme(dborder, dtext),
+    outlinedButtonTheme: _outlinedTheme(dborder),
   );
+
+  static OutlinedButtonThemeData _outlinedTheme(Color bdr) =>
+    OutlinedButtonThemeData(style: OutlinedButton.styleFrom(
+      foregroundColor: primary,
+      side: BorderSide(color: bdr, width: 1.5),
+    ));
 
   static SegmentedButtonThemeData _segmentedTheme(Color bdr, Color txt) =>
     SegmentedButtonThemeData(style: SegmentedButton.styleFrom(
