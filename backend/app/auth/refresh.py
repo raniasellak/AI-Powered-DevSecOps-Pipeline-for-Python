@@ -77,6 +77,26 @@ def rotate_refresh_token(db: Session, raw: str) -> tuple[uuid.UUID, str] | None:
     return row.user_id, new_raw
 
 
+def revoke_all_user_refresh_tokens(db: Session, user_id: uuid.UUID) -> int:
+    """
+    Révoque tous les refresh tokens actifs d'un utilisateur
+    (toutes familles confondues). Utilisé après un changement de
+    mot de passe : plus aucune session ouverte ne survit.
+
+    Ne commit PAS : l'appelant intègre la révocation dans la même
+    transaction que la mise à jour du mot de passe.
+    """
+    result = db.execute(
+        update(models.RefreshToken)
+        .where(
+            models.RefreshToken.user_id == user_id,
+            models.RefreshToken.revoked_at.is_(None),
+        )
+        .values(revoked_at=_now())
+    )
+    return result.rowcount if result.rowcount else 0
+
+
 def revoke_refresh_family(db: Session, raw: str) -> None:
     """Deconnexion : revoque toute la famille. Silencieux si le jeton est inconnu."""
     row = db.scalar(

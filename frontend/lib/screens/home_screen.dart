@@ -647,6 +647,9 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 10),
         Text('Connect with Top-Rated\nFreelancers',
             style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppTheme.textColor(context), height: 1.2)),
+        const SizedBox(height: 6),
+        Text('Profils de démonstration (vitrine) — non connectés à l\'API.',
+            style: TextStyle(fontSize: 11.5, color: AppTheme.textMutedColor(context))),
         const SizedBox(height: 14),
         // Filter tabs
         SingleChildScrollView(

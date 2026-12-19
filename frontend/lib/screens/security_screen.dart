@@ -140,7 +140,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
           const SizedBox(width: 14),
           const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Change Password', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: AppTheme.text)),
-            Text('Last changed: today', style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted)),
+            Text('Change your account password', style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted)),
           ])),
           const Icon(Icons.arrow_forward_ios, size: 14, color: AppTheme.textMuted),
         ]),
@@ -391,6 +391,7 @@ class _ChangePasswordDialog extends StatefulWidget {
 }
 
 class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
+  final _currentCtrl = TextEditingController();
   final _newCtrl = TextEditingController();
   final _confirmCtrl = TextEditingController();
   bool _obscure = true; bool _loading = false;
@@ -399,15 +400,26 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   @override
   void initState() { super.initState(); _newCtrl.addListener(() => setState(() {})); }
   @override
-  void dispose() { _newCtrl.dispose(); _confirmCtrl.dispose(); super.dispose(); }
+  void dispose() { _currentCtrl.dispose(); _newCtrl.dispose(); _confirmCtrl.dispose(); super.dispose(); }
 
   Future<void> _submit() async {
+    if (_currentCtrl.text.isEmpty) { setState(() => _error = 'Current password is required'); return; }
     final rules = PasswordRules.of(_newCtrl.text);
     if (!rules.isValid) { setState(() => _error = rules.errorMessage); return; }
     if (_newCtrl.text != _confirmCtrl.text) { setState(() => _error = 'Passwords do not match'); return; }
     setState(() { _loading = true; _error = null; });
-    await Future.delayed(const Duration(seconds: 1));
-    if (mounted) setState(() { _success = true; _loading = false; });
+    try {
+      // Appel réel au backend : le mot de passe est bien modifié côté serveur.
+      final tokens = await ApiService.changePassword(_currentCtrl.text, _newCtrl.text);
+      // Le backend révoque toutes les sessions : on stocke la nouvelle paire.
+      await ApiService.saveTokens(
+          tokens['access_token'] as String, tokens['refresh_token'] as String);
+      if (mounted) setState(() => _success = true);
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -422,9 +434,16 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
               Icon(Icons.check_circle, color: AppTheme.success, size: 48),
               SizedBox(height: 12),
               Text('Password changed!', style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.text)),
+              SizedBox(height: 6),
+              Text('All other sessions have been revoked.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
             ])
           : Column(mainAxisSize: MainAxisSize.min, children: [
               if (_error != null) ErrorBanner(_error!),
+              IPTextField(controller: _currentCtrl, label: 'Current password', icon: Icons.lock_outline,
+                  obscure: _obscure),
+              const SizedBox(height: 10),
               IPTextField(controller: _newCtrl, label: 'New password', icon: Icons.lock_outline,
                   obscure: _obscure,
                   suffix: IconButton(

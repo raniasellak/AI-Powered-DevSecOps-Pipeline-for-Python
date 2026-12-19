@@ -4,7 +4,8 @@ import '../theme/app_theme.dart';
 import '../widgets/ip_widgets.dart';
 
 class MembersScreen extends StatefulWidget {
-  const MembersScreen({super.key});
+  final String? orgId;
+  const MembersScreen({super.key, this.orgId});
   @override
   State<MembersScreen> createState() => _MembersScreenState();
 }
@@ -20,6 +21,17 @@ class _MembersScreenState extends State<MembersScreen> {
   bool _inviting = false;
   String? _error;
   String _inviteRole = 'manager';
+
+  @override
+  void initState() {
+    super.initState();
+    // Pré-remplissage depuis l'écran « Créer mon entreprise »
+    // ou depuis le profil (organisation déjà existante).
+    if (widget.orgId != null && widget.orgId!.isNotEmpty) {
+      _orgIdCtrl.text = widget.orgId!;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadOrg());
+    }
+  }
 
   Future<void> _loadOrg() async {
     final id = _orgIdCtrl.text.trim();

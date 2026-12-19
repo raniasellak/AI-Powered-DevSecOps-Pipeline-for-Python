@@ -98,6 +98,27 @@ def create_organisation(
 
 
 # ---------------------------------------------------------------------------
+# Mes organisations (pour l'app : détection « aucune entreprise créée »)
+# ---------------------------------------------------------------------------
+
+@router.get("/mine", response_model=list[auth_schemas.OrgRead])
+def my_organisations(
+    user: auth_models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Liste les organisations dont l'utilisateur connecté est membre."""
+    orgs = db.scalars(
+        select(auth_models.Organisation)
+        .join(auth_models.OrganisationMember)
+        .where(
+            auth_models.OrganisationMember.user_id == user.id,
+            auth_models.Organisation.is_active.is_(True),
+        )
+    ).all()
+    return orgs
+
+
+# ---------------------------------------------------------------------------
 # Consulter une organisation
 # ---------------------------------------------------------------------------
 

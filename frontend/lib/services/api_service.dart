@@ -73,6 +73,28 @@ class ApiService {
   }
 
   /// Profil de l'utilisateur connecté
+  /// Changement de mot de passe (utilisateur connecté).
+  /// Retourne une nouvelle paire de jetons : toutes les autres
+  /// sessions sont révoquées par le backend.
+  static Future<Map<String, dynamic>> changePassword(
+      String currentPassword, String newPassword) async {
+    final headers = await authHeaders();
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/change-password'),
+      headers: headers,
+      body: jsonEncode({
+        'current_password': currentPassword,
+        'new_password': newPassword,
+      }),
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    }
+    final err = jsonDecode(response.body);
+    throw Exception(err['detail'] ?? 'Changement impossible');
+  }
+
+  /// Profil de l'utilisateur connecté
   static Future<Map<String, dynamic>> getMe() async {
     final headers = await authHeaders();
     final response = await http.get(
@@ -99,6 +121,35 @@ class ApiService {
   }
 
   // ── Organisations ──────────────────────────────────────────────────────────
+
+  /// Organisations dont l'utilisateur connecté est membre.
+  /// Vide pour un compte entreprise qui n'a pas encore créé son entreprise.
+  static Future<List<dynamic>> getMyOrganisations() async {
+    final headers = await authHeaders();
+    final response = await http.get(
+      Uri.parse('$baseUrl/organisations/mine'),
+      headers: headers,
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    }
+    throw Exception('Impossible de charger vos organisations');
+  }
+
+  /// Crée l'organisation d'un compte entreprise (POST /organisations/).
+  static Future<Map<String, dynamic>> createOrganisation(String name) async {
+    final headers = await authHeaders();
+    final response = await http.post(
+      Uri.parse('$baseUrl/organisations/'),
+      headers: headers,
+      body: jsonEncode({'name': name}),
+    );
+    if (response.statusCode == 201) {
+      return jsonDecode(response.body);
+    }
+    final err = jsonDecode(response.body);
+    throw Exception(err['detail'] ?? 'Création impossible');
+  }
 
   static Future<List<dynamic>> getMembers(String orgId) async {
     final headers = await authHeaders();

@@ -213,14 +213,15 @@ Ce lien est valable 30 minutes. Si vous n'avez pas fait cette demande, ignorez c
     return msg
 
 
-def send_password_reset_email(user_id: uuid.UUID, email: str, token: str) -> None:
-    """Envoie l'email de reset mot de passe. Mode dégradé si SMTP non configuré."""
+def send_password_reset_email(user_id: uuid.UUID, email: str, token: str) -> str:
+    """Envoie l'email de reset mot de passe. Mode dégradé si SMTP non configuré.
+    Retourne le token (utile pour les tests automatisés)."""
     reset_url = f"{settings.frontend_url}/reset-password?token={token}"
 
     if not settings.smtp_user:
         logger.warning("[EMAIL - MODE DEV] SMTP non configuré, lien de réinitialisation non envoyé")
         print(f"\n[DEV] Lien reset password : {reset_url}\n")
-        return
+        return token
 
     msg = _build_reset_email(email, reset_url)
     try:
@@ -237,3 +238,5 @@ def send_password_reset_email(user_id: uuid.UUID, email: str, token: str) -> Non
         logger.info("[EMAIL] Lien de réinitialisation envoyé à %s", email)
     except smtplib.SMTPException as exc:
         logger.error("[EMAIL] Échec reset email à %s : %s", email, exc)
+
+    return token

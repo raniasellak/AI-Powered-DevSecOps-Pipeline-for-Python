@@ -17,15 +17,26 @@ from ..metrics import (
 )
 from . import models, schemas
 from .deps import get_current_user, require_roles
-from .email import decode_email_verify_token, send_verification_email
+from .email import (
+    decode_email_verify_token,
+    send_password_reset_email,
+    send_verification_email,
+)
 from .mfa import generate_totp_secret, get_provisioning_uri, verify_totp
-from .refresh import issue_refresh_token, revoke_refresh_family, rotate_refresh_token
+from .refresh import (
+    issue_refresh_token,
+    revoke_all_user_refresh_tokens,
+    revoke_refresh_family,
+    rotate_refresh_token,
+)
 from .security import (
     DUMMY_HASH,
     create_access_token,
+    create_password_reset_token,
     create_temp_mfa_token,
     decode_temp_mfa_token,
     hash_password,
+    password_fingerprint,
     verify_password,
 )
 
@@ -381,15 +392,14 @@ def forgot_password(data: schemas.ForgotPasswordRequest, db: Session = Depends(g
     Envoie un lien de réinitialisation si l'email existe.
     Répond toujours 200 pour ne pas exposer l'existence du compte (anti-énumération).
     """
-    from .email import send_password_reset_email
-    from .security import create_password_reset_token
-
     email = data.email.lower()
     user = db.scalar(select(models.User).where(models.User.email == email))
 
     # On répond toujours OK même si l'email n'existe pas
     if user and user.is_active:
-        token = create_password_reset_token(user.id, user.email)
+        # Le jeton embarque une empreinte du hash courant : il devient
+        # invalide dès que le mot de passe change (usage unique).
+        token = create_password_reset_token(user.id, user.email, user.password_hash)
         send_password_reset_email(user.id, user.email, token)
 
     return {"message": "Si cet email est enregistré, vous recevrez un lien de réinitialisation."}
@@ -420,9 +430,45 @@ def reset_password(data: schemas.ResetPasswordRequest, db: Session = Depends(get
     if user.email != payload.get("email"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lien invalide.")
 
+    # Usage unique : l'empreinte du hash courant doit correspondre à celle
+    # émise dans le jeton. Dès que le mot de passe change, le lien meurt.
+    if payload.get("pwd") != password_fingerprint(user.password_hash):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Lien de réinitialisation déjà utilisé ou invalide.",
+        )
+
     user.password_hash = hash_password(data.new_password)
-    # Révocation de toutes les sessions actives après reset
-    revoke_refresh_family(db, "")  # invalide les tokens de refresh existants
+    # Toutes les sessions (refresh tokens) sont révoquées dans la même
+    # transaction que le nouveau mot de passe : aucune session ne survit.
+    revoke_all_user_refresh_tokens(db, user.id)
     db.commit()
     return {"message": "Mot de passe réinitialisé avec succès."}
+
+
+@router.post("/change-password", response_model=schemas.Token)
+def change_password(
+    data: schemas.ChangePasswordRequest,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Changement de mot de passe pour l'utilisateur connecté.
+    Vérifie le mot de passe actuel, révoque toutes les sessions
+    existantes et retourne une nouvelle paire de jetons pour la
+    session en cours.
+    """
+    if not verify_password(data.current_password, user.password_hash):
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED, "Mot de passe actuel incorrect."
+        )
+
+    user.password_hash = hash_password(data.new_password)
+    revoke_all_user_refresh_tokens(db, user.id)
+    refresh = issue_refresh_token(db, user.id)
+    db.commit()
+    return schemas.Token(
+        access_token=create_access_token(user.id, user.role),
+        refresh_token=refresh,
+    )
 

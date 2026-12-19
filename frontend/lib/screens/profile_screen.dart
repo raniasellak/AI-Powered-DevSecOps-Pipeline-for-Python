@@ -10,6 +10,7 @@ import 'security_screen.dart';
 import 'jobs_screen.dart';
 import 'my_applications_screen.dart';
 import 'missions_screen.dart';
+import 'create_organisation_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -22,6 +23,8 @@ class _ProfileScreenState extends State<ProfileScreen>
   Map<String, dynamic>? _user;
   bool _loading = true;
   String? _error;
+  String? _orgId;
+  bool _createPromptShown = false;
   late AnimationController _fadeCtrl;
   late Animation<double> _fadeAnim;
 
@@ -46,6 +49,21 @@ class _ProfileScreenState extends State<ProfileScreen>
       final user = await ApiService.getMe();
       setState(() => _user = user);
       _fadeCtrl.forward();
+
+      // Compte entreprise : détecte l'absence d'organisation pour
+      // proposer « Créer mon entreprise » dès la première connexion.
+      if (user['role'] == 'entreprise') {
+        final orgs = await ApiService.getMyOrganisations();
+        if (!mounted) return;
+        setState(() {
+          _orgId = orgs.isNotEmpty ? orgs.first['id'] as String : null;
+        });
+        if (orgs.isEmpty && !_createPromptShown) {
+          _createPromptShown = true;
+          Navigator.push(context, MaterialPageRoute(
+              builder: (_) => const CreateOrganisationScreen()));
+        }
+      }
     } catch (e) {
       setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -205,14 +223,30 @@ class _ProfileScreenState extends State<ProfileScreen>
 
                 // â”€â”€ Actions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
                 if (role == 'entreprise') ...[
-                  _actionButton(
-                    icon: Icons.group,
-                    label: 'GÃ©rer les membres',
-                    subtitle: 'Inviter, gÃ©rer les rÃ´les',
-                    colors: [AppTheme.primary, const Color(0xFF3B82F6)],
-                    onTap: () => Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => const MembersScreen())),
-                  ),
+                  if (_orgId != null)
+                    _actionButton(
+                      icon: Icons.group,
+                      label: 'GÃ©rer les membres',
+                      subtitle: 'Inviter, gÃ©rer les rÃ´les',
+                      colors: [AppTheme.primary, const Color(0xFF3B82F6)],
+                      onTap: () async {
+                        await Navigator.push(context, MaterialPageRoute(
+                            builder: (_) => MembersScreen(orgId: _orgId)));
+                        _load();
+                      },
+                    )
+                  else
+                    _actionButton(
+                      icon: Icons.add_business,
+                      label: 'Créer mon entreprise',
+                      subtitle: 'Requis pour membres, offres et paiements',
+                      colors: [AppTheme.primary, const Color(0xFF3B82F6)],
+                      onTap: () async {
+                        await Navigator.push(context, MaterialPageRoute(
+                            builder: (_) => const CreateOrganisationScreen()));
+                        _load();
+                      },
+                    ),
                   const SizedBox(height: 12),
                 ],
                 if (role == 'freelance') ...[
