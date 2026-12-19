@@ -23,7 +23,12 @@ class Settings(BaseSettings):
     email_verify_token_expire_minutes: int = 60
 
     # LLM analyse pipeline (brique DevSecOps P1)
-    llm_model: str = "gpt-4o-mini"
+    # Fournisseur Groq (API compatible OpenAI) par défaut si une clé Groq est
+    # presente ; sinon OpenAI ; sinon repli local sans aucun appel reseau.
+    llm_provider: str = "groq"
+    llm_model: str = "llama-3.1-8b-instant"
+    llm_base_url: str = "https://api.groq.com/openai/v1"
+    groq_api_key: str = ""
     openai_api_key: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
