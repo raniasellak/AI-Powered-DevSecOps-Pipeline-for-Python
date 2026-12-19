@@ -6,6 +6,7 @@ import '../widgets/auth_widgets.dart';
 import '../widgets/ip_widgets.dart';
 import '../widgets/password_fields.dart';
 import 'forgot_password_screen.dart';
+import 'mfa_screen.dart';
 import 'register_screen.dart';
 
 /// Écran de départ — reprend l'écran de connexion de l'app web (frontend/).
@@ -37,9 +38,14 @@ class _LoginScreenState extends State<LoginScreen> {
     FocusScope.of(context).unfocus();
     setState(() { _loading = true; _error = null; });
     try {
-      await _auth.login(_emailCtrl.text.trim(), _passwordCtrl.text);
+      final mfaToken =
+          await _auth.login(_emailCtrl.text.trim(), _passwordCtrl.text);
       if (!mounted) return;
-      Navigator.pushReplacementNamed(context, '/profile');
+      if (mfaToken != null) {
+        _open(MfaScreen(tempToken: mfaToken, auth: _auth));
+      } else {
+        Navigator.pushReplacementNamed(context, '/profile');
+      }
     } on AuthException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {

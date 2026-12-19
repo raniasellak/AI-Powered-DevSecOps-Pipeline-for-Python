@@ -102,6 +102,19 @@ class ApiService {
       request('POST', '/auth/reset-password',
           auth: false, body: {'token': token, 'new_password': password});
 
+  Future<void> resendVerification() =>
+      request('POST', '/auth/resend-verification');
+
+  /// Crée une nouvelle clé MFA ; elle n'est active qu'après [confirmMfa].
+  Future<String> setupMfa() async =>
+      (await request('POST', '/auth/mfa/setup'))['secret'] as String;
+
+  Future<void> confirmMfa(String code) =>
+      request('POST', '/auth/mfa/confirm', body: {'code': code}, codeCheck: true);
+
+  Future<void> disableMfa(String code) => request('DELETE', '/auth/mfa/disable',
+      body: {'code': code}, codeCheck: true);
+
   // ── Factures ──────────────────────────────────────────────────────────────
 
   /// Toutes les factures du freelance connecté, payées ou en attente

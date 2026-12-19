@@ -42,12 +42,38 @@ void main() {
     expect(await AuthService.getAccessToken(), isNull);
   });
 
-  testWidgets('MFA : le jeton temporaire n\'est pas gardé', (tester) async {
-    await login(tester, MockClient((_) async => http.Response(
-        jsonEncode({'access_token': 'temp', 'refresh_token': '', 'mfa_required': true}),
-        200)));
-    expect(find.text('PROFIL'), findsNothing);
+  testWidgets('MFA : code demandé avant d\'enregistrer les jetons',
+      (tester) async {
+    await login(tester, MockClient((req) async {
+      if (req.url.path == '/auth/login') {
+        return http.Response(
+            jsonEncode({
+              'access_token': 'temp',
+              'refresh_token': '',
+              'mfa_required': true
+            }),
+            200);
+      }
+      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      return req.url.path == '/auth/mfa/validate' &&
+              body['temp_token'] == 'temp' &&
+              body['code'] == '123456'
+          ? http.Response(
+              jsonEncode({'access_token': 'acces', 'refresh_token': 'r'}), 200)
+          : http.Response('{}', 401);
+    }));
+    expect(find.text('Two-Factor Authentication'), findsOneWidget);
     expect(await AuthService.getAccessToken(), isNull);
+
+    await tester.enterText(find.byType(TextField).last, '000000');
+    await tester.pumpAndSettle();
+    expect(find.text('Code invalide ou expiré'), findsOneWidget);
+    expect(await AuthService.getAccessToken(), isNull);
+
+    await tester.enterText(find.byType(TextField).last, '123456');
+    await tester.pumpAndSettle();
+    expect(find.text('PROFIL'), findsOneWidget);
+    expect(await AuthService.getAccessToken(), 'acces');
   });
 
   test('déconnexion : jetons effacés même si le serveur est injoignable', () async {

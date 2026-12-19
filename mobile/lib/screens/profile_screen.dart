@@ -8,6 +8,7 @@ import '../utils/format.dart';
 import '../widgets/ip_widgets.dart';
 import 'history_screen.dart';
 import 'invoices_screen.dart';
+import 'security_screen.dart';
 
 /// Accueil après connexion : compte et menu (repris de l'app web)
 class ProfileScreen extends StatefulWidget {
@@ -214,6 +215,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
           'Missions payées et preuves',
           const [AppTheme.secondary, Color(0xFFFF8C42)],
           () => HistoryScreen(api: widget.api),
+        ),
+        _entry(
+          Icons.security,
+          'Sécurité',
+          'MFA, mot de passe, e-mail',
+          const [Color(0xFF4FACFE), Color(0xFF00C6FB)],
+          () => SecurityScreen(api: widget.api, user: user),
         ),
       ];
 

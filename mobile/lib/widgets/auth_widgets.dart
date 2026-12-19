@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
 import 'ip_widgets.dart';
@@ -91,6 +92,36 @@ class SubmitButton extends StatelessWidget {
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                     color: Colors.white)),
+      );
+}
+
+/// Code à 6 chiffres de l'application d'authentification.
+class CodeField extends StatelessWidget {
+  final TextEditingController controller;
+  final VoidCallback onComplete;
+  const CodeField(
+      {super.key, required this.controller, required this.onComplete});
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: controller,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        maxLength: 6,
+        textAlign: TextAlign.center,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        style: const TextStyle(
+            fontSize: 26, letterSpacing: 10, fontWeight: FontWeight.w700),
+        decoration: InputDecoration(
+          counterText: '',
+          hintText: '000000',
+          hintStyle:
+              TextStyle(color: AppTheme.textMuted.withValues(alpha: 0.35)),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        onChanged: (v) {
+          if (v.length == 6) onComplete();
+        },
       );
 }
 

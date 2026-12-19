@@ -39,35 +39,48 @@ class AuthService {
   }
 
   /// Connecte l'utilisateur et enregistre ses jetons.
-  Future<void> login(String email, String password) async {
+  ///
+  /// Si le compte utilise la MFA, rien n'est enregistré : renvoie le jeton
+  /// temporaire à passer à [validateMfa] avec le code.
+  Future<String?> login(String email, String password) async {
+    // Formulaire OAuth2 : le champ s'appelle « username », mais c'est l'e-mail.
+    final data = await _authenticate('/auth/login',
+        {'username': email, 'password': password}, 'Identifiants invalides');
+    if (data['mfa_required'] == true) return data['access_token'] as String;
+    await _saveTokens(data);
+    return null;
+  }
+
+  /// Deuxième étape de la connexion : code à 6 chiffres.
+  Future<void> validateMfa(String tempToken, String code) async =>
+      _saveTokens(await _authenticate(
+          '/auth/mfa/validate',
+          jsonEncode({'temp_token': tempToken, 'code': code}),
+          'Code invalide ou expiré',
+          headers: {'Content-Type': 'application/json'}));
+
+  Future<Map<String, dynamic>> _authenticate(
+      String path, Object body, String refused,
+      {Map<String, String>? headers}) async {
     final http.Response res;
     try {
-      // Formulaire OAuth2 : le champ s'appelle « username », mais c'est l'e-mail.
-      res = await _client.post(
-        Uri.parse('$apiBaseUrl/auth/login'),
-        body: {'username': email, 'password': password},
-      ).timeout(_timeout);
+      res = await _client
+          .post(Uri.parse('$apiBaseUrl$path'), headers: headers, body: body)
+          .timeout(_timeout);
     } catch (_) {
       throw const AuthException('Serveur injoignable. Vérifiez la connexion.');
     }
-
-    if (res.statusCode == 401) {
-      throw const AuthException('Identifiants invalides');
-    }
+    if (res.statusCode == 401) throw AuthException(refused);
     if (res.statusCode != 200) {
       throw AuthException('Connexion impossible (erreur ${res.statusCode}).');
     }
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
 
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    // Avec la MFA, access_token n'est qu'un jeton temporaire : ne pas le garder.
-    if (data['mfa_required'] == true) {
-      throw const AuthException(
-        'Ce compte utilise la double authentification, '
-        'pas encore disponible sur mobile.',
-      );
-    }
+  Future<void> _saveTokens(Map<String, dynamic> data) async {
     await _storage.write(key: _accessKey, value: data['access_token'] as String);
-    await _storage.write(key: _refreshKey, value: data['refresh_token'] as String);
+    await _storage.write(
+        key: _refreshKey, value: data['refresh_token'] as String);
   }
 
   /// Révoque la session côté serveur, puis efface toujours les jetons locaux.
