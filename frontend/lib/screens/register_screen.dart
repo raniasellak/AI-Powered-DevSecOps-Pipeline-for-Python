@@ -6,8 +6,8 @@ import '../widgets/ip_widgets.dart';
 import '../widgets/password_strength.dart';
 import 'login_screen.dart';
 import 'home_screen.dart';
-
-import '../services/api_service.dart' show baseUrl;
+import 'profile_screen.dart';
+import '../services/api_service.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -56,7 +56,29 @@ class _RegisterScreenState extends State<RegisterScreen> {
         body: jsonEncode({'email': _emailCtrl.text.trim(), 'password': _passwordCtrl.text, 'role': _role}),
       );
       if (r.statusCode == 201) {
-        setState(() => _success = true);
+        // Connexion automatique après inscription
+        final loginResp = await http.post(
+          Uri.parse('${baseUrl}/auth/login'),
+          headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+          body: {'username': _emailCtrl.text.trim(), 'password': _passwordCtrl.text},
+        );
+        if (loginResp.statusCode == 200) {
+          final tokens = jsonDecode(loginResp.body);
+          if (tokens['mfa_required'] == true) {
+            // MFA non encore activé après inscription, cas théorique
+            setState(() => _success = true);
+          } else {
+            await ApiService.saveTokens(
+                tokens['access_token'] as String,
+                tokens['refresh_token'] as String);
+            if (!mounted) return;
+            Navigator.pushAndRemoveUntil(context,
+                MaterialPageRoute(builder: (_) => const AppShell()),
+                (_) => false);
+          }
+        } else {
+          setState(() => _success = true); // compte créé, login manuel
+        }
       } else {
         final err = jsonDecode(r.body);
         final d = err['detail'];

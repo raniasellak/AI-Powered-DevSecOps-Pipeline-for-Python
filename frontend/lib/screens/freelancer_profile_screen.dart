@@ -10,7 +10,13 @@ class FreelancerProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final skills = (fl['skills'] as List).cast<String>();
+    // skills peut arriver comme List<String> (données locales) ou String CSV (API)
+    final rawSkills = fl['skills'];
+    final skills = rawSkills is List
+        ? rawSkills.cast<String>()
+        : (rawSkills as String? ?? '').split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+    final bio = fl['bio'] as String? ?? '';
+    final email = fl['email'] as String? ?? '';
     final portfolio = [
       'https://images.unsplash.com/photo-1561070791-2526d30994b5?w=300&h=200&fit=crop&q=70',
       'https://images.unsplash.com/photo-1503387762-592deb58ef4e?w=300&h=200&fit=crop&q=70',
@@ -32,10 +38,10 @@ class FreelancerProfileScreen extends StatelessWidget {
               Container(decoration: const BoxDecoration(gradient: AppTheme.darkBgGradient)),
               Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                 const SizedBox(height: 40),
-                IPAvatar(imageUrl: fl['photo'] as String, name: fl['name'] as String, size: 72),
+                IPAvatar(imageUrl: fl['photo'] as String? ?? '', name: fl['name'] as String? ?? 'F', size: 72),
                 const SizedBox(height: 10),
-                Text(fl['name'] as String, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
-                Text(fl['title'] as String, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                Text(fl['name'] as String? ?? '', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+                Text(fl['title'] as String? ?? '', style: const TextStyle(color: Colors.white70, fontSize: 13)),
                 const SizedBox(height: 6),
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   const Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 14),
@@ -52,20 +58,30 @@ class FreelancerProfileScreen extends StatelessWidget {
           sliver: SliverList(delegate: SliverChildListDelegate([
             // Stats
             Row(children: [
-              Expanded(child: _statTile(context, fl['rate'] as String, 'Hourly Rate', Icons.attach_money, AppTheme.success)),
+              Expanded(child: _statTile(context, fl['rate'] as String? ?? '—', 'Hourly Rate', Icons.attach_money, AppTheme.success)),
               const SizedBox(width: 10),
-              Expanded(child: _statTile(context, '${fl['reviews']} jobs', 'Completed', Icons.check_circle_outline, AppTheme.primary)),
+              Expanded(child: _statTile(context, '${fl['reviews'] ?? 0} missions', 'Réalisées', Icons.check_circle_outline, AppTheme.primary)),
               const SizedBox(width: 10),
-              Expanded(child: _statTile(context, fl['location'] as String, 'Location', Icons.place_outlined, AppTheme.secondary)),
+              Expanded(child: _statTile(context, fl['location'] as String? ?? '—', 'Localisation', Icons.place_outlined, AppTheme.secondary)),
             ]),
             const SizedBox(height: 20),
 
-            // About
+            // About — bio réelle si disponible
             IPCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('About', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppTheme.textColor(context))),
+              Text('À propos', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppTheme.textColor(context))),
               const SizedBox(height: 10),
-              Text('Passionate ${fl['title']} with over 7 years of experience working with international clients across multiple industries. I combine creativity with technical expertise to deliver outstanding results on every project. My approach is collaborative, transparent, and always focused on exceeding client expectations.',
-                  style: TextStyle(fontSize: 13.5, color: AppTheme.textMutedColor(context), height: 1.65)),
+              Text(
+                bio.isNotEmpty ? bio : 'Professionnel inscrit sur InvoicePay.',
+                style: TextStyle(fontSize: 13.5, color: AppTheme.textMutedColor(context), height: 1.65),
+              ),
+              if (email.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Row(children: [
+                  const Icon(Icons.email_outlined, size: 14, color: AppTheme.primary),
+                  const SizedBox(width: 6),
+                  Text(email, style: const TextStyle(fontSize: 12, color: AppTheme.primary)),
+                ]),
+              ],
             ])),
             const SizedBox(height: 14),
 
