@@ -160,15 +160,44 @@ def invite_member(
     user: auth_models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Seul l'owner peut inviter des membres."""
+    """
+    Invite un membre à l'organisation.
+    - Si la personne a déjà un compte → elle est simplement ajoutée.
+    - Si elle n'a pas de compte → un compte 'freelance' lui est créé
+      avec un mot de passe temporaire aléatoire, et un email d'invitation
+      lui est envoyé pour qu'elle finalise son inscription.
+    Seul l'owner peut effectuer cette opération.
+    """
+    import secrets as _secrets
+    from ..auth.security import hash_password
+    from ..auth.email import send_invitation_email
+
     org = _get_org_or_404(org_id, db)
     _require_membership(org, user, db, allowed_roles=["owner"])
 
+    email_lower = data.email.lower()
     invitee = db.scalar(
-        select(auth_models.User).where(auth_models.User.email == data.email.lower())
+        select(auth_models.User).where(auth_models.User.email == email_lower)
     )
+
     if invitee is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Utilisateur introuvable.")
+        # Création automatique d'un compte freelance avec mot de passe temporaire.
+        # La personne recevra un email l'invitant à se connecter et changer son mot de passe.
+        temp_password = _secrets.token_urlsafe(16)
+        invitee = auth_models.User(
+            email=email_lower,
+            password_hash=hash_password(temp_password),
+            role="freelance",
+            is_active=True,
+        )
+        db.add(invitee)
+        db.flush()  # obtenir l'id avant d'envoyer l'email
+        send_invitation_email(
+            invitee_email=email_lower,
+            org_name=org.name,
+            org_role=data.org_role,
+            temp_password=temp_password,
+        )
 
     already = db.scalar(
         select(auth_models.OrganisationMember).where(
