@@ -83,11 +83,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
         final err = jsonDecode(r.body);
         final d = err['detail'];
         setState(() => _error = d is List
-            ? (d as List).map((e) => e['msg']).join(', ')
-            : d?.toString() ?? 'Unknown error');
+            ? d.map((e) => e['msg']).join(', ')
+            : d?.toString() ?? 'Erreur inconnue');
       }
     } catch (e) {
-      setState(() => _error = 'Network error â€” is the server running on the API server.');
+      setState(() => _error = 'Erreur réseau — vérifiez que le serveur API ($baseUrl) est démarré.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
