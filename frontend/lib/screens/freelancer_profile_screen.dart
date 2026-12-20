@@ -19,11 +19,6 @@ class FreelancerProfileScreen extends StatelessWidget {
         : (rawSkills as String? ?? '').split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
     final bio = fl['bio'] as String? ?? '';
     final email = fl['email'] as String? ?? '';
-    final portfolio = [
-      'https://images.unsplash.com/photo-1561070791-2526d30994b5?w=300&h=200&fit=crop&q=70',
-      'https://images.unsplash.com/photo-1503387762-592deb58ef4e?w=300&h=200&fit=crop&q=70',
-      'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=300&h=200&fit=crop&q=70',
-    ];
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg(context),
       body: CustomScrollView(slivers: [

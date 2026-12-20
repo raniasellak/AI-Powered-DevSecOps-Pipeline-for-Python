@@ -69,7 +69,6 @@ class _FreelancersScreenState extends State<FreelancersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final filtered = _filtered;
 
     return Scaffold(

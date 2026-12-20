@@ -730,26 +730,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _filterTab(String label, bool active) {
-    return GestureDetector(
-      onTap: () {},
-      child: Container(
-        margin: const EdgeInsets.only(right: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: active ? AppTheme.textColor(context) : AppTheme.surface(context),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: active ? AppTheme.textColor(context) : AppTheme.borderColor(context), width: 1.5),
-        ),
-        child: Text(label,
-            style: TextStyle(
-              fontSize: 12.5, fontWeight: FontWeight.w600,
-              color: active ? Colors.white : AppTheme.textMutedColor(context),
-            )),
-      ),
-    );
-  }
-
   // ── HOW IT WORKS + CTA ────────────────────────────────────────────────────
   Widget _buildHowItWorks() {
     return Column(
@@ -952,11 +932,4 @@ class _CatData {
   final String name, imageUrl;
   final IconData icon;
   _CatData(this.name, this.icon, this.imageUrl);
-}
-
-class _FlData {
-  final String name, title, rate, imageUrl;
-  final double rating;
-  final int reviews;
-  _FlData(this.name, this.title, this.rating, this.reviews, this.rate, this.imageUrl);
 }
