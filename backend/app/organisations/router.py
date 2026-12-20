@@ -145,12 +145,22 @@ def list_members(
 ):
     org = _get_org_or_404(org_id, db)
     _require_membership(org, user, db)
-    members = db.scalars(
-        select(auth_models.OrganisationMember).where(
-            auth_models.OrganisationMember.organisation_id == org.id
-        )
+    rows = db.execute(
+        select(auth_models.OrganisationMember, auth_models.User)
+        .join(auth_models.User, auth_models.OrganisationMember.user_id == auth_models.User.id)
+        .where(auth_models.OrganisationMember.organisation_id == org.id)
     ).all()
-    return members
+    return [
+        auth_schemas.MemberRead(
+            id=m.id,
+            user_id=m.user_id,
+            org_role=m.org_role,
+            joined_at=m.joined_at,
+            email=u.email,
+            display_name=u.display_name or u.email.split("@")[0],
+        )
+        for m, u in rows
+    ]
 
 
 @router.post("/{org_id}/members", response_model=auth_schemas.MemberRead, status_code=status.HTTP_201_CREATED)
@@ -165,7 +175,7 @@ def invite_member(
     - Si la personne a déjà un compte → elle est simplement ajoutée.
     - Si elle n'a pas de compte → un compte 'freelance' lui est créé
       avec un mot de passe temporaire aléatoire, et un email d'invitation
-      lui est envoyé pour qu'elle finalise son inscription.
+      lui est envoyé APRÈS validation en base.
     Seul l'owner peut effectuer cette opération.
     """
     import secrets as _secrets
@@ -180,9 +190,9 @@ def invite_member(
         select(auth_models.User).where(auth_models.User.email == email_lower)
     )
 
+    temp_password: str | None = None
     if invitee is None:
         # Création automatique d'un compte freelance avec mot de passe temporaire.
-        # La personne recevra un email l'invitant à se connecter et changer son mot de passe.
         temp_password = _secrets.token_urlsafe(16)
         invitee = auth_models.User(
             email=email_lower,
@@ -191,13 +201,7 @@ def invite_member(
             is_active=True,
         )
         db.add(invitee)
-        db.flush()  # obtenir l'id avant d'envoyer l'email
-        send_invitation_email(
-            invitee_email=email_lower,
-            org_name=org.name,
-            org_role=data.org_role,
-            temp_password=temp_password,
-        )
+        db.flush()
 
     already = db.scalar(
         select(auth_models.OrganisationMember).where(
@@ -216,7 +220,23 @@ def invite_member(
     db.add(member)
     db.commit()
     db.refresh(member)
-    return member
+
+    if temp_password is not None:
+        send_invitation_email(
+            invitee_email=email_lower,
+            org_name=org.name,
+            org_role=data.org_role,
+            temp_password=temp_password,
+        )
+
+    return auth_schemas.MemberRead(
+        id=member.id,
+        user_id=member.user_id,
+        org_role=member.org_role,
+        joined_at=member.joined_at,
+        email=invitee.email,
+        display_name=invitee.display_name or invitee.email.split("@")[0],
+    )
 
 
 @router.delete("/{org_id}/members/{member_id}", status_code=status.HTTP_204_NO_CONTENT)

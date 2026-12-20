@@ -1,7 +1,8 @@
 name: Mobile Security (APK + MobSF)
 
 # Propriétaire : P2 (Automatisation CI)
-# Construit l'APK Android depuis frontend/ puis l'analyse avec MobSF.
+# Construit l'APK Android de chaque app Flutter (frontend/, et mobile/ : écrans
+# factures de P3) puis l'analyse avec MobSF.
 # Actions épinglées par SHA et image Docker par digest (risque R21).
 
 on:
@@ -9,11 +10,13 @@ on:
     branches: [main]
     paths:
       - "frontend/**"
+      - "mobile/**"
       - ".github/workflows/mobile-security.yml"
   pull_request:
     branches: [main]
     paths:
       - "frontend/**"
+      - "mobile/**"
       - ".github/workflows/mobile-security.yml"
   workflow_dispatch:
 
@@ -32,23 +35,28 @@ env:
 
 jobs:
   apk-mobsf:
-    name: APK build and MobSF scan
+    name: APK build and MobSF scan (${{ matrix.app }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Une app par job ; le même quality gate bloquant s'applique aux deux.
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [frontend, mobile]
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      # Le frontend arrive par une autre branche : sans lui, il n'y a rien à analyser.
+      # L'app peut arriver par une autre branche : sans elle, il n'y a rien à analyser.
       - name: Check for the Flutter app
         id: app
         run: |
-          if [ -f frontend/pubspec.yaml ]; then
+          if [ -f "${{ matrix.app }}/pubspec.yaml" ]; then
             echo "found=true" >> "$GITHUB_OUTPUT"
           else
             echo "found=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::frontend/pubspec.yaml absent : APK non construit, scan MobSF non lancé."
+            echo "::warning::${{ matrix.app }}/pubspec.yaml absent : APK non construit, scan MobSF non lancé."
           fi
 
       - name: Set up Java
@@ -70,7 +78,7 @@ jobs:
       # s'il n'est pas versionné, puis le minSdk est relevé à ANDROID_MIN_SDK.
       - name: Build APK
         if: steps.app.outputs.found == 'true'
-        working-directory: frontend
+        working-directory: ${{ matrix.app }}
         run: |
           set -euo pipefail
           if [ ! -d android ]; then
@@ -98,7 +106,7 @@ jobs:
         if: steps.app.outputs.found == 'true'
         run: |
           set -euo pipefail
-          apk=frontend/build/app/outputs/flutter-apk/app-release.apk
+          apk=${{ matrix.app }}/build/app/outputs/flutter-apk/app-release.apk
           dir=$(mktemp -d)
           pass=$(openssl rand -hex 24)
           echo "::add-mask::$pass"
@@ -117,7 +125,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p reports
-          apk=frontend/build/app/outputs/flutter-apk/app-release.apk
+          apk=${{ matrix.app }}/build/app/outputs/flutter-apk/app-release.apk
           url=http://127.0.0.1:8000
           # Clé jetable, valable seulement pour ce conteneur
           key=$(openssl rand -hex 32)
@@ -149,7 +157,7 @@ jobs:
           score=$(jq -er .security_score reports/mobsf-scorecard.json)
           high=$(jq -er '.high | length' reports/mobsf-scorecard.json)
           {
-            echo "### MobSF"
+            echo "### MobSF (${{ matrix.app }}/)"
             echo "Score de sécurité : $score/100 - alertes high : $high"
             jq -r '.high[] | "- \(.title)"' reports/mobsf-scorecard.json
           } >> "$GITHUB_STEP_SUMMARY"
@@ -167,8 +175,8 @@ jobs:
         if: always() && steps.app.outputs.found == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: invoicepay-mobile-security
+          name: invoicepay-mobile-security-${{ matrix.app }}
           path: |
-            frontend/build/app/outputs/flutter-apk/app-release.apk
+            ${{ matrix.app }}/build/app/outputs/flutter-apk/app-release.apk
             reports/
           if-no-files-found: warn

@@ -1,0 +1,312 @@
+name: P3 – DevSecOps Pipeline
+
+on:
+  push:
+    branches: ["main", "feature/p3-invoices"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  # ------------------------------------------------------------------
+  # 1. Tests de sécurité backend
+  # ------------------------------------------------------------------
+  tests:
+    name: Tests & SAST
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      # SCA (analyse des dépendances) : bloque la pipeline si une
+      # bibliothèque de requirements.txt (fichier unique, à la racine) a une
+      # faille connue. pip-audit est figé dans requirements-dev.txt.
+      - name: pip-audit (dépendances vulnérables)
+        run: pip-audit -r requirements.txt
+
+      - name: Run tests
+        env:
+          # clé de test uniquement, >= 32 octets comme l'exige HMAC-SHA256
+          JWT_SECRET_KEY: test-secret-key-ci-not-for-production
+          DATABASE_URL: sqlite:///./test.db
+        run: python -m pytest tests -v
+
+      - name: Bandit SAST scan
+        run: bandit -r backend/app -ll -q
+
+  # ------------------------------------------------------------------
+  # 2. Checkov — scan IaC (Dockerfile, docker-compose, CloudFormation, workflows)
+  # ------------------------------------------------------------------
+  checkov:
+    name: Checkov IaC Scan
+    runs-on: ubuntu-latest
+    needs: tests
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # Mode BLOQUANT (plus de --soft-fail) : un contrôle en échec arrête la
+      # pipeline avant le build et le déploiement. Version figée pour que le
+      # résultat ne change pas d'un run à l'autre sans modification du code.
+      - name: Install Checkov
+        run: pip install checkov==3.4.14
+
+      - name: Run Checkov on Dockerfile
+        run: checkov -f backend/Dockerfile --framework dockerfile --compact
+
+      - name: Run Checkov on docker-compose files
+        run: checkov -f docker-compose.yml -f docker-compose.prod.yml -f deploy/aws/docker-compose.aws.yml -f deploy/aws/docker-compose.proxy.yml --framework yaml --compact
+
+      - name: Run Checkov on AWS infrastructure (CloudFormation)
+        run: checkov -f deploy/aws/cloudformation.yaml --framework cloudformation --compact
+
+      - name: Run Checkov on GitHub workflows
+        run: checkov -d .github/workflows --framework github_actions --compact
+
+  # ------------------------------------------------------------------
+  # 3. Build Docker image
+  # ------------------------------------------------------------------
+  build:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    needs: [tests, checkov]
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Build image
+        run: docker build -f backend/Dockerfile -t invoicepay-api:${{ github.sha }} .
+
+      - name: Start API for ZAP scan
+        run: |
+          docker run -d --name api \
+            -e JWT_SECRET_KEY=zap-test-secret \
+            -e DATABASE_URL=sqlite:///./zap.db \
+            -p 8000:8000 \
+            invoicepay-api:${{ github.sha }}
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:8000/health >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs api
+          exit 1
+
+  # ------------------------------------------------------------------
+  # 4. OWASP ZAP — DAST : scan de l'API via sa description OpenAPI
+  # ------------------------------------------------------------------
+  zap:
+    name: OWASP ZAP DAST
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Build & start API
+        run: |
+          docker build -f backend/Dockerfile -t invoicepay-api:zap .
+          docker run -d --name api \
+            -e JWT_SECRET_KEY=zap-test-secret \
+            -e DATABASE_URL=sqlite:///./zap.db \
+            -p 8000:8000 \
+            invoicepay-api:zap
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:8000/health >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs api
+          exit 1
+
+      # Scan de TOUTE l'API décrite par /openapi.json (et plus seulement /health).
+      # - image officielle actuelle (owasp/zap2docker-stable n'est plus publiée) ;
+      # - zap-rules.tsv : règles ignorées / promues (format : id<TAB>IGNORE|WARN|FAIL) ;
+      # - codes retour de zap-api-scan.py : 0 = OK, 1 = alerte FAIL, 2 = WARN, 3 = erreur.
+      #   Mode BLOQUANT : toute alerte FAIL ou WARN fait échouer le job, donc
+      #   bloque le déploiement. Une alerte acceptée doit être justifiée dans
+      #   .github/zap-rules.tsv (IGNORE), jamais contournée dans ce fichier.
+      - name: Run OWASP ZAP API scan (OpenAPI)
+        run: |
+          mkdir -p zap-out
+          cp .github/zap-rules.tsv zap-out/zap-rules.tsv
+          chmod -R 777 zap-out   # l'image tourne avec l'utilisateur « zap »
+          set +e
+          docker run --rm --network host \
+            -v "$GITHUB_WORKSPACE/zap-out:/zap/wrk/:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-api-scan.py \
+              -t http://localhost:8000/openapi.json \
+              -f openapi \
+              -c zap-rules.tsv \
+              -r zap_report.html \
+              -J zap_report.json \
+              -w zap_report.md
+          code=$?
+          set -e
+          echo "Code retour ZAP : $code"
+          if [ -f zap-out/zap_report.md ]; then
+            cat zap-out/zap_report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$code" -ge 3 ]; then
+            echo "::error::Le scan ZAP n'a pas pu s'exécuter (code $code)"
+            exit 1
+          fi
+          if [ "$code" -ne 0 ]; then
+            echo "::error::ZAP a trouvé des alertes (code $code) : déploiement bloqué, voir le rapport"
+            exit 1
+          fi
+          echo "ZAP : aucune alerte"
+
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: zap-report-${{ github.run_id }}
+          path: |
+            zap-out/zap_report.html
+            zap-out/zap_report.json
+            zap-out/zap_report.md
+          if-no-files-found: warn
+
+  # ------------------------------------------------------------------
+  # 5. CD — Staging sur AWS (après tests, Checkov et ZAP)
+  # ------------------------------------------------------------------
+  # Infrastructure : deploy/aws/cloudformation.yaml ; guide : docs/deploiement.md
+  # Connexion GitHub → AWS par OIDC : aucune clé AWS stockée dans GitHub.
+  # Variables GitHub (Settings → Secrets and variables → Actions → Variables) :
+  #   AWS_REGION, AWS_ROLE_ARN, ECR_REPOSITORY, EC2_INSTANCE_ID
+  # Variable de l'environnement « staging » : STAGING_URL
+  # Sans AWS_ROLE_ARN, le job l'indique et se termine sans déployer.
+  deploy-staging:
+    name: Deploy to Staging (AWS)
+    runs-on: ubuntu-latest
+    needs: zap
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/p3-devsecops-pipeline')
+    permissions:
+      contents: read
+      id-token: write              # jeton OIDC échangé contre un rôle AWS temporaire
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    concurrency:
+      group: deploy-staging        # jamais deux déploiements en même temps
+      cancel-in-progress: false
+    outputs:
+      deployed: ${{ steps.check.outputs.configured }}
+      image: ${{ steps.push.outputs.image }}
+
+    steps:
+      - name: Check AWS configuration
+        id: check
+        env:
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+        run: |
+          if [ -z "$AWS_ROLE_ARN" ]; then
+            echo "::notice::AWS_ROLE_ARN absente : déploiement ignoré (voir docs/deploiement.md)"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.check.outputs.configured == 'true'
+
+      - name: AWS credentials (OIDC)
+        if: steps.check.outputs.configured == 'true'
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: invoicepay-staging-${{ github.run_id }}
+
+      # Image construite depuis le commit qui a passé tous les contrôles,
+      # taguée avec ce commit (tags immuables dans ECR : jamais réécrite).
+      - name: Build and push image to ECR
+        id: push
+        if: steps.check.outputs.configured == 'true'
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+        run: |
+          registry="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.${AWS_REGION}.amazonaws.com"
+          image="$registry/$ECR_REPOSITORY:$GITHUB_SHA"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$GITHUB_SHA" > /dev/null 2>&1; then
+            echo "Image déjà présente dans ECR (relance du run)"
+          else
+            docker build -f backend/Dockerfile -t "$image" .
+            docker push "$image"
+          fi
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy on EC2 (SSM Run Command)
+        if: steps.check.outputs.configured == 'true'
+        env:
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          IMAGE: ${{ steps.push.outputs.image }}
+        run: bash deploy/aws/ssm_deploy.sh staging "$IMAGE"
+
+      # Vérification depuis Internet, en HTTPS : le staging ne passe au vert
+      # que s'il sert bien le commit qui a réussi les contrôles de sécurité.
+      - name: Wait for staging to serve this commit
+        if: steps.check.outputs.configured == 'true'
+        env:
+          TARGET_URL: ${{ vars.STAGING_URL }}
+        run: bash deploy/aws/wait_version.sh "$TARGET_URL"
+
+  # ------------------------------------------------------------------
+  # 6. CD — PRODUCTION sur AWS (main uniquement, après le staging)
+  # ------------------------------------------------------------------
+  # - uniquement sur main, et seulement si ce même commit vient d'être
+  #   déployé et vérifié sur le staging ; même image, pas de reconstruction ;
+  # - environnement GitHub « production » : y ajouter des « Required
+  #   reviewers » pour qu'une personne valide chaque mise en production ;
+  # - variable de l'environnement « production » : PRODUCTION_URL.
+  deploy-production:
+    name: Deploy to Production (AWS)
+    runs-on: ubuntu-latest
+    needs: deploy-staging
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.deploy-staging.outputs.deployed == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: invoicepay-production-${{ github.run_id }}
+
+      - name: Deploy on EC2 (SSM Run Command)
+        env:
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          IMAGE: ${{ needs.deploy-staging.outputs.image }}
+        run: bash deploy/aws/ssm_deploy.sh production "$IMAGE"
+
+      - name: Wait for production to serve this commit
+        env:
+          TARGET_URL: ${{ vars.PRODUCTION_URL }}
+        run: bash deploy/aws/wait_version.sh "$TARGET_URL"

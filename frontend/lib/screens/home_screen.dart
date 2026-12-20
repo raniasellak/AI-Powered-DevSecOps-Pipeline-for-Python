@@ -673,9 +673,12 @@ class _HomeScreenState extends State<HomeScreen> {
             itemCount: _apiFreelancers.length.clamp(0, 6),
             itemBuilder: (_, i) {
               final u = _apiFreelancers[i];
+              final rawEmail = u['email'] as String?;
               final name   = (u['display_name'] as String?)?.isNotEmpty == true
                   ? u['display_name'] as String
-                  : (u['email'] as String).split('@').first;
+                  : (rawEmail != null && rawEmail.contains('@')
+                      ? rawEmail.split('@').first
+                      : 'Freelance');
               final title  = (u['bio'] as String? ?? '').isNotEmpty
                   ? (u['bio'] as String).split('\n').first
                   : 'Freelance';

@@ -30,7 +30,18 @@ class _MembersScreenState extends State<MembersScreen> {
     if (widget.orgId != null && widget.orgId!.isNotEmpty) {
       _orgIdCtrl.text = widget.orgId!;
       WidgetsBinding.instance.addPostFrameCallback((_) => _loadOrg());
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _autoLoadMyOrg());
     }
+  }
+
+  Future<void> _autoLoadMyOrg() async {
+    try {
+      final orgs = await ApiService.getMyOrganisations();
+      if (!mounted || orgs.isEmpty) return;
+      _orgIdCtrl.text = (orgs.first['id'] as String?) ?? '';
+      if (_orgIdCtrl.text.isNotEmpty) await _loadOrg();
+    } catch (_) {}
   }
 
   Future<void> _loadOrg() async {
@@ -208,16 +219,16 @@ class _MembersScreenState extends State<MembersScreen> {
                                     prefixIcon: const Icon(Icons.business,
                                         color: AppTheme.primary, size: 20),
                                     filled: true,
-                                    fillColor: AppTheme.textMuted,
+                                    fillColor: AppTheme.bg,
                                     border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
                                       borderSide: BorderSide(
-                                          color: AppTheme.textMuted),
+                                          color: AppTheme.border),
                                     ),
                                     enabledBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
                                       borderSide: BorderSide(
-                                          color: AppTheme.textMuted),
+                                          color: AppTheme.border),
                                     ),
                                     focusedBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
@@ -262,7 +273,7 @@ class _MembersScreenState extends State<MembersScreen> {
                                 blurRadius: 16)],
                           ),
                           child: Row(children: [
-                            const Icon(Icons.business, color: AppTheme.text, size: 32),
+                            const Icon(Icons.business, color: Colors.white, size: 32),
                             const SizedBox(width: 12),
                             Expanded(child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -270,10 +281,10 @@ class _MembersScreenState extends State<MembersScreen> {
                                 Text(_org!['name'] as String,
                                     style: const TextStyle(
                                         fontSize: 16, fontWeight: FontWeight.bold,
-                                        color: AppTheme.text)),
+                                        color: Colors.white)),
                                 Text('${_members.length} membre(s)',
-                                    style: TextStyle(
-                                        color: AppTheme.textMuted,
+                                    style: const TextStyle(
+                                        color: Colors.white70,
                                         fontSize: 12)),
                               ],
                             )),
@@ -393,8 +404,14 @@ class _MembersScreenState extends State<MembersScreen> {
     );
   }
   Widget _memberTile(Map<String, dynamic> m) {
-    final role = m['org_role'] as String;
-    final userId = (m['user_id'] as String).substring(0, 8).toUpperCase();
+    final role = (m['org_role'] as String?) ?? 'manager';
+    final displayName = (m['display_name'] as String?)?.trim();
+    final email = (m['email'] as String?)?.trim();
+    final rawId = (m['user_id'] as String?) ?? '';
+    final shortId = rawId.length >= 8 ? rawId.substring(0, 8).toUpperCase() : rawId;
+    final label = (displayName != null && displayName.isNotEmpty)
+        ? displayName
+        : (email != null && email.isNotEmpty ? email : 'User $shortId');
     final color = role == 'owner'
         ? AppTheme.primary
         : role == 'manager'
@@ -404,9 +421,9 @@ class _MembersScreenState extends State<MembersScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppTheme.textMuted,
+        color: AppTheme.bg,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.textMuted),
+        border: Border.all(color: AppTheme.border),
       ),
       child: Row(children: [
         Container(
@@ -416,34 +433,38 @@ class _MembersScreenState extends State<MembersScreen> {
                 colors: [color, color.withValues(alpha: 0.6)]),
             shape: BoxShape.circle,
           ),
-          child: Center(child: Text(role.substring(0, 1).toUpperCase(),
-              style: const TextStyle(color: AppTheme.text,
+          child: Center(child: Text(label.substring(0, 1).toUpperCase(),
+              style: const TextStyle(color: Colors.white,
                   fontWeight: FontWeight.bold))),
         ),
         const SizedBox(width: 12),
         Expanded(child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('User $userId',
+            Text(label,
                 style: const TextStyle(color: AppTheme.text, fontSize: 13,
                     fontWeight: FontWeight.w600)),
+            if (email != null && email.isNotEmpty && email != label)
+              Text(email,
+                  style: const TextStyle(color: AppTheme.textMuted, fontSize: 11)),
             Text(role.toUpperCase(),
                 style: TextStyle(color: color, fontSize: 11,
                     fontWeight: FontWeight.bold)),
           ],
         )),
-        IconButton(
-          icon: Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: AppTheme.accent.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(8),
+        if (role != 'owner')
+          IconButton(
+            icon: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: AppTheme.accent.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(Icons.person_remove,
+                  color: AppTheme.accent, size: 16),
             ),
-            child: const Icon(Icons.person_remove,
-                color: AppTheme.accent, size: 16),
+            onPressed: () => _remove(m['id'] as String),
           ),
-          onPressed: () => _remove(m['id'] as String),
-        ),
       ]),
     );
   }
@@ -461,17 +482,17 @@ class _MembersScreenState extends State<MembersScreen> {
                 ? const LinearGradient(
                     colors: [AppTheme.secondary, Color(0xFF00B09B)])
                 : null,
-            color: selected ? null : AppTheme.textMuted,
+            color: selected ? null : AppTheme.bg,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: selected
                   ? AppTheme.secondary
-                  : AppTheme.textMuted,
+                  : AppTheme.border,
             ),
           ),
           child: Center(child: Text(label,
               style: TextStyle(
-                  color: AppTheme.text,
+                  color: selected ? Colors.white : AppTheme.text,
                   fontSize: 13,
                   fontWeight: selected ? FontWeight.bold : FontWeight.normal))),
         ),

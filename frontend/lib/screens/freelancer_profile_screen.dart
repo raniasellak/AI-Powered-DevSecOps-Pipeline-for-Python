@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ip_widgets.dart';
+import '../services/api_service.dart';
+import 'jobs_screen.dart';
 import 'login_screen.dart';
 
 class FreelancerProfileScreen extends StatelessWidget {
@@ -98,45 +100,33 @@ class FreelancerProfileScreen extends StatelessWidget {
             ])),
             const SizedBox(height: 14),
 
-            // Portfolio
+            // Avis clients (uniquement si réels)
             IPCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Portfolio', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppTheme.textColor(context))),
+              Text('Avis clients', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppTheme.textColor(context))),
               const SizedBox(height: 12),
-              SizedBox(height: 130, child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: portfolio.length,
-                itemBuilder: (_, i) => Container(
-                  width: 180, margin: EdgeInsets.only(right: i < portfolio.length-1 ? 10 : 0),
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(10),
-                      boxShadow: AppTheme.shadowSm),
-                  clipBehavior: Clip.antiAlias,
-                  child: Image.network(portfolio[i], fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(color: AppTheme.primaryLight,
-                          child: const Icon(Icons.image_outlined, color: AppTheme.primary, size: 32))),
+              if ((fl['reviews'] as num? ?? 0) > 0)
+                ..._reviews(context)
+              else
+                Text(
+                  'Aucun avis client pour le moment.',
+                  style: TextStyle(fontSize: 13, color: AppTheme.textMutedColor(context)),
                 ),
-              )),
-            ])),
-            const SizedBox(height: 14),
-
-            // Reviews
-            IPCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Client Reviews', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppTheme.textColor(context))),
-              const SizedBox(height: 12),
-              ..._reviews(context),
             ])),
             const SizedBox(height: 20),
 
-            // CTA
+            // CTA : redirige vers les offres si déjà connecté, sinon Login
             IPButton(
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginScreen())),
+              onPressed: () async {
+                final token = await ApiService.getAccessToken();
+                if (!context.mounted) return;
+                if (token != null && token.isNotEmpty) {
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const JobsScreen()));
+                } else {
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginScreen()));
+                }
+              },
               height: 52,
-              child: const Text('Contact & Hire', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
-            ),
-            const SizedBox(height: 8),
-            IPButton(
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginScreen())),
-              height: 48, outlined: true,
-              child: Text('Send Message', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppTheme.textColor(context))),
+              child: const Text('Voir les offres & recruter', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
             ),
             const SizedBox(height: 32),
           ])),

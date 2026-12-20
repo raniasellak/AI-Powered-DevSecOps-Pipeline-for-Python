@@ -209,9 +209,12 @@ class _FreelancersScreenState extends State<FreelancersScreen> {
   }
 
   Widget _buildCard(Map<String, dynamic> u) {
+    final rawEmail = u['email'] as String?;
     final name    = (u['display_name'] as String?)?.isNotEmpty == true
         ? u['display_name'] as String
-        : (u['email'] as String).split('@').first;
+        : (rawEmail != null && rawEmail.contains('@')
+            ? rawEmail.split('@').first
+            : 'Freelance');
     final title   = u['bio'] as String? ?? u['role'] as String? ?? 'Freelance';
     final avatar  = u['avatar_url'] as String? ?? '';
     final skills  = (u['skills'] as String? ?? '').split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).take(3).toList();

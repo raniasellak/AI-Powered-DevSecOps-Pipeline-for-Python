@@ -1,8 +1,9 @@
 import uuid
 from datetime import datetime
 from typing import Literal
+from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 # ---------------------------------------------------------------------------
 # Auth
@@ -32,6 +33,21 @@ class UserRead(BaseModel):
     hourly_rate: str | None = None
 
 
+class FreelancerPublicRead(BaseModel):
+    """Profil public d'un freelance (sans email privé ni statut MFA)."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    display_name: str
+    role: str
+    bio: str | None = None
+    avatar_url: str | None = None
+    location: str | None = None
+    skills: str | None = None
+    hourly_rate: str | None = None
+    created_at: datetime
+
+
 class UserUpdateProfile(BaseModel):
     """Mise à jour partielle du profil (tous les champs optionnels)."""
     display_name: str | None = Field(default=None, max_length=120)
@@ -40,6 +56,19 @@ class UserUpdateProfile(BaseModel):
     location: str | None = Field(default=None, max_length=120)
     skills: str | None = Field(default=None, max_length=500)
     hourly_rate: str | None = Field(default=None, max_length=20)
+
+    @field_validator("avatar_url")
+    @classmethod
+    def validate_avatar_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return ""
+        parsed = urlparse(cleaned)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ValueError("L'URL de l'avatar doit commencer par http:// ou https://.")
+        return cleaned
 
 
 class Token(BaseModel):
@@ -100,6 +129,8 @@ class MemberRead(BaseModel):
     user_id: uuid.UUID
     org_role: str
     joined_at: datetime
+    email: str | None = None
+    display_name: str | None = None
 
 
 # ---------------------------------------------------------------------------
