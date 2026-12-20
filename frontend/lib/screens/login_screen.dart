@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ip_widgets.dart';
@@ -34,7 +34,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       await ApiService.saveTokens(result['access_token'], result['refresh_token']);
       if (!mounted) return;
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const ProfileScreen()));
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const AppShell()));
     } catch (e) {
       setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally { if (mounted) setState(() => _loading = false); }
@@ -49,7 +49,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  // ── Wide layout: left creative panel + right form ──────────────────────────
+  // â”€â”€ Wide layout: left creative panel + right form â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   Widget _wideLayout() => Row(children: [
     Expanded(flex: 5, child: _creativePanel()),
     Expanded(flex: 6, child: _formPanel()),
@@ -83,7 +83,7 @@ class _LoginScreenState extends State<LoginScreen> {
     ))),
   );
 
-  // ── Creative left panel ────────────────────────────────────────────────────
+  // â”€â”€ Creative left panel â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   Widget _creativePanel() {
     final photos = [
       'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=300&h=400&fit=crop&crop=faces',
@@ -111,7 +111,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(20),
                       border: Border.all(color: Colors.white.withValues(alpha: 0.2))),
-                  child: const Text('← Back to Home', style: TextStyle(color: Colors.white70, fontSize: 12)))),
+                  child: const Text('â† Back to Home', style: TextStyle(color: Colors.white70, fontSize: 12)))),
               const SizedBox(width: 10),
               const ThemeToggleBtn(),
             ])),
@@ -143,11 +143,11 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 28),
             // Trust badges
             Row(children: [
-              _trustBadge('⭐', '4.9/5', 'Rating'),
+              _trustBadge('â­', '4.9/5', 'Rating'),
               const SizedBox(width: 16),
-              _trustBadge('🔒', '100%', 'Secure'),
+              _trustBadge('ðŸ”’', '100%', 'Secure'),
               const SizedBox(width: 16),
-              _trustBadge('💰', 'Escrow', 'Protected'),
+              _trustBadge('ðŸ’°', 'Escrow', 'Protected'),
             ]),
           ],
         )),
@@ -196,7 +196,7 @@ class _LoginScreenState extends State<LoginScreen> {
     ]),
   ]);
 
-  // ── Form panel ─────────────────────────────────────────────────────────────
+  // â”€â”€ Form panel â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   Widget _formPanel() {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
@@ -215,7 +215,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ]),
             ]),
             const SizedBox(height: 32),
-            Text('Welcome back 👋', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: AppTheme.textColor(context))),
+            Text('Welcome back ðŸ‘‹', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: AppTheme.textColor(context))),
             const SizedBox(height: 6),
             Text('Sign in to your InvoicePay account', style: TextStyle(fontSize: 14, color: AppTheme.textMutedColor(context))),
             const SizedBox(height: 32),
@@ -269,11 +269,12 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Text('or continue with', style: TextStyle(fontSize: 12, color: AppTheme.textMutedColor(context)))), Expanded(child: Divider(color: AppTheme.borderColor(context)))]),
         const SizedBox(height: 14),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          _socialBtn('🔵', 'Google'),
+          _socialBtn('ðŸ”µ', 'Google'),
           const SizedBox(width: 10),
-          _socialBtn('⬛', 'GitHub'),
+          _socialBtn('â¬›', 'GitHub'),
         ]),
       ],
     )));
   }
 }
+
