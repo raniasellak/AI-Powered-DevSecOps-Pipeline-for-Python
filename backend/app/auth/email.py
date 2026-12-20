@@ -213,14 +213,15 @@ Ce lien est valable 30 minutes. Si vous n'avez pas fait cette demande, ignorez c
     return msg
 
 
-def send_password_reset_email(user_id: uuid.UUID, email: str, token: str) -> None:
-    """Envoie l'email de reset mot de passe. Mode dégradé si SMTP non configuré."""
+def send_password_reset_email(user_id: uuid.UUID, email: str, token: str) -> str:
+    """Envoie l'email de reset mot de passe. Mode dégradé si SMTP non configuré.
+    Retourne le token (utile pour les tests automatisés)."""
     reset_url = f"{settings.frontend_url}/reset-password?token={token}"
 
     if not settings.smtp_user:
         logger.warning("[EMAIL - MODE DEV] SMTP non configuré, lien de réinitialisation non envoyé")
         print(f"\n[DEV] Lien reset password : {reset_url}\n")
-        return
+        return token
 
     msg = _build_reset_email(email, reset_url)
     try:
@@ -237,3 +238,122 @@ def send_password_reset_email(user_id: uuid.UUID, email: str, token: str) -> Non
         logger.info("[EMAIL] Lien de réinitialisation envoyé à %s", email)
     except smtplib.SMTPException as exc:
         logger.error("[EMAIL] Échec reset email à %s : %s", email, exc)
+
+    return token
+
+
+# ---------------------------------------------------------------------------
+# Email d'invitation membre (invitee pas encore inscrit)
+# ---------------------------------------------------------------------------
+
+def _build_invitation_email(
+    to_email: str, org_name: str, org_role: str, temp_password: str, login_url: str
+) -> MIMEMultipart:
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = f"InvoicePay — Vous avez été invité à rejoindre {org_name}"
+    msg["From"] = settings.email_from or settings.smtp_user
+    msg["To"] = to_email
+
+    role_label = {"manager": "Manager", "finance": "Finance"}.get(org_role, org_role)
+
+    text_body = f"""\
+Bonjour,
+
+Vous avez été invité à rejoindre l'organisation « {org_name} » sur InvoicePay
+avec le rôle : {role_label}.
+
+Un compte a été créé automatiquement pour vous :
+  Email    : {to_email}
+  Mot de passe temporaire : {temp_password}
+
+Connectez-vous et changez votre mot de passe dès votre première connexion :
+{login_url}
+
+— L'équipe InvoicePay
+"""
+    html_body = f"""\
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="UTF-8"></head>
+<body style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:20px;background:#0F0E17;">
+  <div style="background:#1A1927;border-radius:16px;padding:32px;border:1px solid rgba(108,99,255,0.3);">
+    <h2 style="color:#6C63FF;">InvoicePay</h2>
+    <h3 style="color:#F5F5F7;">Vous avez été invité !</h3>
+    <p style="color:#B0AFBC;">
+      Vous avez été ajouté à l'organisation
+      <strong style="color:#F5F5F7;">{org_name}</strong>
+      en tant que <strong style="color:#6C63FF;">{role_label}</strong>.
+    </p>
+    <p style="color:#B0AFBC;">
+      Un compte a été créé pour vous :<br>
+      <strong>Email :</strong> {to_email}<br>
+      <strong>Mot de passe temporaire :</strong>
+      <code style="background:#2a2940;padding:2px 8px;border-radius:4px;">{temp_password}</code>
+    </p>
+    <p style="text-align:center;margin:30px 0;">
+      <a href="{login_url}"
+         style="background:linear-gradient(135deg,#6C63FF,#3B82F6);color:white;padding:14px 32px;
+                border-radius:10px;text-decoration:none;font-weight:bold;font-size:15px;">
+        Se connecter et changer mon mot de passe
+      </a>
+    </p>
+    <p style="color:#6B6A78;font-size:12px;">
+      Pensez à changer votre mot de passe dès la première connexion
+      (Profil → Sécurité → Change Password).
+    </p>
+    <hr style="border:none;border-top:1px solid rgba(255,255,255,0.08);">
+    <p style="color:#6B6A78;font-size:11px;">— L'équipe InvoicePay</p>
+  </div>
+</body>
+</html>
+"""
+    msg.attach(MIMEText(text_body, "plain", "utf-8"))
+    msg.attach(MIMEText(html_body, "html", "utf-8"))
+    return msg
+
+
+def send_invitation_email(
+    invitee_email: str,
+    org_name: str,
+    org_role: str,
+    temp_password: str,
+) -> None:
+    """
+    Envoie l'email d'invitation à un nouveau membre.
+    Mode dégradé : si SMTP non configuré, affiche les identifiants dans la console.
+    """
+    login_url = settings.frontend_url
+
+    if not settings.smtp_user:
+        logger.warning(
+            "[EMAIL - MODE DEV] Invitation pour %s dans '%s' (rôle : %s) | mdp tmp : %s",
+            invitee_email, org_name, org_role, temp_password,
+        )
+        print(
+            f"\n[DEV] INVITATION\n"
+            f"  Email            : {invitee_email}\n"
+            f"  Organisation     : {org_name}\n"
+            f"  Rôle             : {org_role}\n"
+            f"  Mot de passe tmp : {temp_password}\n"
+            f"  Lien connexion   : {login_url}\n"
+        )
+        return
+
+    msg = _build_invitation_email(
+        invitee_email, org_name, org_role, temp_password, login_url
+    )
+    try:
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as server:
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
+            server.login(settings.smtp_user, settings.smtp_password)
+            server.sendmail(
+                settings.email_from or settings.smtp_user,
+                [invitee_email],
+                msg.as_string(),
+            )
+        logger.info("[EMAIL] Invitation envoyée à %s", invitee_email)
+    except smtplib.SMTPException as exc:
+        logger.error("[EMAIL] Échec invitation à %s : %s", invitee_email, exc)
+

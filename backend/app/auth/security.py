@@ -1,3 +1,4 @@
+import hashlib
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -86,12 +87,25 @@ def decode_temp_mfa_token(token: str) -> dict:
 # Reset mot de passe
 # ---------------------------------------------------------------------------
 
-def create_password_reset_token(user_id: uuid.UUID, email: str) -> str:
-    """JWT reset valable 30 minutes — usage unique."""
+def password_fingerprint(password_hash: str) -> str:
+    """
+    Empreinte courte du hash Argon2 courant.
+    Intégrée au JWT de reset : dès que le mot de passe change,
+    l'empreinte ne correspond plus et le lien devient inutilisable
+    (usage unique sans table de jetons consommés).
+    """
+    return hashlib.sha256(password_hash.encode()).hexdigest()[:32]
+
+
+def create_password_reset_token(
+    user_id: uuid.UUID, email: str, password_hash: str
+) -> str:
+    """JWT reset valable 30 minutes — à usage unique (lié au hash courant)."""
     now = datetime.now(UTC)
     payload = {
         "sub": str(user_id),
         "email": email,
+        "pwd": password_fingerprint(password_hash),
         "type": "password_reset",
         "jti": uuid.uuid4().hex,
         "iat": now,

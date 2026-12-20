@@ -103,6 +103,64 @@ class ApiService {
   }
 
   /// Profil de l'utilisateur connecté
+  /// Changement de mot de passe (utilisateur connecté).
+  /// Retourne une nouvelle paire de jetons : toutes les autres
+  /// sessions sont révoquées par le backend.
+  static Future<Map<String, dynamic>> changePassword(
+      String currentPassword, String newPassword) async {
+    final headers = await authHeaders();
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/change-password'),
+      headers: headers,
+      body: jsonEncode({
+        'current_password': currentPassword,
+        'new_password': newPassword,
+      }),
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    }
+    final err = jsonDecode(response.body);
+    throw Exception(err['detail'] ?? 'Changement impossible');
+  }
+
+  /// Mise à jour du profil (PATCH /auth/me)
+  static Future<Map<String, dynamic>> updateProfile({
+    String? displayName,
+    String? bio,
+    String? avatarUrl,
+    String? location,
+    String? skills,
+    String? hourlyRate,
+  }) async {
+    final headers = await authHeaders();
+    final body = <String, dynamic>{};
+    if (displayName != null) body['display_name'] = displayName;
+    if (bio != null) body['bio'] = bio;
+    if (avatarUrl != null) body['avatar_url'] = avatarUrl;
+    if (location != null) body['location'] = location;
+    if (skills != null) body['skills'] = skills;
+    if (hourlyRate != null) body['hourly_rate'] = hourlyRate;
+    final response = await http.patch(
+      Uri.parse('$baseUrl/auth/me'),
+      headers: headers,
+      body: jsonEncode(body),
+    );
+    if (response.statusCode == 200) return jsonDecode(response.body);
+    final err = jsonDecode(response.body);
+    throw Exception(err['detail'] ?? 'Mise à jour impossible');
+  }
+
+  /// Liste des freelances inscrits (GET /auth/freelancers)
+  static Future<List<dynamic>> getFreelancers({String? q}) async {
+    final uri = Uri.parse('$baseUrl/auth/freelancers')
+        .replace(queryParameters: q != null && q.isNotEmpty ? {'q': q} : null);
+    final response = await http.get(uri);
+    if (response.statusCode == 200) return jsonDecode(response.body);
+    return [];
+  }
+
+  /// Profil de l'utilisateur connecté
   static Future<Map<String, dynamic>> getMe() async {
     final headers = await authHeaders();
     final response = await http.get(
@@ -128,6 +186,35 @@ class ApiService {
   }
 
   // ── Organisations ──────────────────────────────────────────────────────────
+
+  /// Organisations dont l'utilisateur connecté est membre.
+  /// Vide pour un compte entreprise qui n'a pas encore créé son entreprise.
+  static Future<List<dynamic>> getMyOrganisations() async {
+    final headers = await authHeaders();
+    final response = await http.get(
+      Uri.parse('$baseUrl/organisations/mine'),
+      headers: headers,
+    );
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    }
+    throw Exception('Impossible de charger vos organisations');
+  }
+
+  /// Crée l'organisation d'un compte entreprise (POST /organisations/).
+  static Future<Map<String, dynamic>> createOrganisation(String name) async {
+    final headers = await authHeaders();
+    final response = await http.post(
+      Uri.parse('$baseUrl/organisations/'),
+      headers: headers,
+      body: jsonEncode({'name': name}),
+    );
+    if (response.statusCode == 201) {
+      return jsonDecode(response.body);
+    }
+    final err = jsonDecode(response.body);
+    throw Exception(err['detail'] ?? 'Création impossible');
+  }
 
   static Future<List<dynamic>> getMembers(String orgId) async {
     final headers = await authHeaders();

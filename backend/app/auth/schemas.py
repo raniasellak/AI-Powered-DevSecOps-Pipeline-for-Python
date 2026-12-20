@@ -23,6 +23,23 @@ class UserRead(BaseModel):
     is_email_verified: bool
     totp_enabled: bool
     created_at: datetime
+    # Profil public
+    display_name: str | None = None
+    bio: str | None = None
+    avatar_url: str | None = None
+    location: str | None = None
+    skills: str | None = None
+    hourly_rate: str | None = None
+
+
+class UserUpdateProfile(BaseModel):
+    """Mise à jour partielle du profil (tous les champs optionnels)."""
+    display_name: str | None = Field(default=None, max_length=120)
+    bio: str | None = Field(default=None, max_length=500)
+    avatar_url: str | None = Field(default=None, max_length=512)
+    location: str | None = Field(default=None, max_length=120)
+    skills: str | None = Field(default=None, max_length=500)
+    hourly_rate: str | None = Field(default=None, max_length=20)
 
 
 class Token(BaseModel):
@@ -110,4 +127,10 @@ class ForgotPasswordRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     token: str
+    new_password: str = Field(min_length=12, max_length=128)
+
+
+class ChangePasswordRequest(BaseModel):
+    """Changement de mot de passe par un utilisateur connecté."""
+    current_password: str = Field(min_length=1, max_length=128)
     new_password: str = Field(min_length=12, max_length=128)

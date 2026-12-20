@@ -37,6 +37,7 @@ class _FreelancersScreenState extends State<FreelancersScreen> {
       backgroundColor: AppTheme.scaffoldBg(context),
       appBar: _appBar(context, dark),
       body: Column(children: [
+        _buildDemoBanner(context),
         _buildSearch(context, dark),
         _buildCategoryFilter(context, dark),
         Expanded(child: filtered.isEmpty
@@ -63,6 +64,20 @@ class _FreelancersScreenState extends State<FreelancersScreen> {
     actions: [const ThemeToggleBtn(), const SizedBox(width: 16)],
     bottom: PreferredSize(preferredSize: const Size.fromHeight(1),
         child: Divider(height: 1, color: AppTheme.borderColor(ctx))),
+  );
+
+  Widget _buildDemoBanner(BuildContext ctx) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    color: AppTheme.warning.withValues(alpha: 0.12),
+    child: Row(children: [
+      Icon(Icons.info_outline, size: 16, color: AppTheme.warning),
+      const SizedBox(width: 8),
+      Expanded(child: Text(
+        'Vitrine de démonstration — profils illustratifs, non connectés à l\'API.',
+        style: TextStyle(fontSize: 11.5, color: AppTheme.warning, fontWeight: FontWeight.w600),
+      )),
+    ]),
   );
 
   Widget _buildSearch(BuildContext ctx, bool dark) => Container(
