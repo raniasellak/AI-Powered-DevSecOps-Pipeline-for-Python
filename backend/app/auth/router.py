@@ -304,6 +304,56 @@ def me(user: models.User = Depends(get_current_user)):
     return user
 
 
+@router.patch("/me", response_model=schemas.UserRead)
+def update_profile(
+    data: schemas.UserUpdateProfile,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Mise à jour partielle du profil (nom affiché, bio, photo, lieu,
+    compétences, tarif horaire). Seuls les champs explicitement fournis
+    sont modifiés (None = pas de changement).
+    """
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(user, field, value)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@router.get("/freelancers", response_model=list[schemas.UserRead])
+def list_freelancers(
+    q: str | None = None,
+    location: str | None = None,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+):
+    """
+    Liste publique des freelances inscrits.
+    Filtre optionnel par mot-clé (q) sur le nom/bio/skills et par ville.
+    """
+    stmt = select(models.User).where(
+        models.User.role == "freelance",
+        models.User.is_active.is_(True),
+    )
+    if q:
+        from sqlalchemy import or_
+        kw = f"%{q.lower()}%"
+        stmt = stmt.where(
+            or_(
+                models.User.display_name.ilike(kw),
+                models.User.bio.ilike(kw),
+                models.User.skills.ilike(kw),
+                models.User.email.ilike(kw),
+            )
+        )
+    if location:
+        stmt = stmt.where(models.User.location.ilike(f"%{location}%"))
+    stmt = stmt.order_by(models.User.created_at.desc()).limit(limit)
+    return db.scalars(stmt).all()
+
+
 # ---------------------------------------------------------------------------
 # Admin
 # ---------------------------------------------------------------------------

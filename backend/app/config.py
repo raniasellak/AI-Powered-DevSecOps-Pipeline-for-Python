@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     openai_api_key: str = ""
 
+    # Profil utilisateur
+    max_avatar_size_bytes: int = 5_242_880  # 5 Mo
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 

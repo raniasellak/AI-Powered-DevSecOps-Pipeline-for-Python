@@ -94,6 +94,42 @@ class ApiService {
     throw Exception(err['detail'] ?? 'Changement impossible');
   }
 
+  /// Mise à jour du profil (PATCH /auth/me)
+  static Future<Map<String, dynamic>> updateProfile({
+    String? displayName,
+    String? bio,
+    String? avatarUrl,
+    String? location,
+    String? skills,
+    String? hourlyRate,
+  }) async {
+    final headers = await authHeaders();
+    final body = <String, dynamic>{};
+    if (displayName != null) body['display_name'] = displayName;
+    if (bio != null) body['bio'] = bio;
+    if (avatarUrl != null) body['avatar_url'] = avatarUrl;
+    if (location != null) body['location'] = location;
+    if (skills != null) body['skills'] = skills;
+    if (hourlyRate != null) body['hourly_rate'] = hourlyRate;
+    final response = await http.patch(
+      Uri.parse('$baseUrl/auth/me'),
+      headers: headers,
+      body: jsonEncode(body),
+    );
+    if (response.statusCode == 200) return jsonDecode(response.body);
+    final err = jsonDecode(response.body);
+    throw Exception(err['detail'] ?? 'Mise à jour impossible');
+  }
+
+  /// Liste des freelances inscrits (GET /auth/freelancers)
+  static Future<List<dynamic>> getFreelancers({String? q}) async {
+    final uri = Uri.parse('$baseUrl/auth/freelancers')
+        .replace(queryParameters: q != null && q.isNotEmpty ? {'q': q} : null);
+    final response = await http.get(uri);
+    if (response.statusCode == 200) return jsonDecode(response.body);
+    return [];
+  }
+
   /// Profil de l'utilisateur connecté
   static Future<Map<String, dynamic>> getMe() async {
     final headers = await authHeaders();

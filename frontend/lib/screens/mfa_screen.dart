@@ -40,7 +40,7 @@ class _MfaScreenState extends State<MfaScreen> with SingleTickerProviderStateMix
       final result = await ApiService.validateMfa(widget.tempToken, code);
       await ApiService.saveTokens(result['access_token'], result['refresh_token']);
       if (!mounted) return;
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const ProfileScreen()));
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const AppShell()));
     } catch (e) {
       setState(() { _error = e.toString().replaceFirst('Exception: ', ''); _codeCtrl.clear(); });
     } finally {
@@ -152,3 +152,4 @@ class _MfaScreenState extends State<MfaScreen> with SingleTickerProviderStateMix
     );
   }
 }
+
