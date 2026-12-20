@@ -1,0 +1,31 @@
+# Docker Compose de DÉVELOPPEMENT pour InvoicePay
+# Lance uniquement PostgreSQL — le backend tourne directement sur la machine (uvicorn --reload)
+#
+# Usage :
+#   docker compose -f docker-compose.dev.yml up -d        # démarrer Postgres
+#   docker compose -f docker-compose.dev.yml down         # arrêter
+#   docker compose -f docker-compose.dev.yml down -v      # arrêter + supprimer les données
+
+name: invoicepay-dev
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: invoicepay-postgres
+    environment:
+      POSTGRES_USER: invoicepay
+      POSTGRES_PASSWORD: invoicepay2026
+      POSTGRES_DB: invoicepay
+    ports:
+      - "5433:5432"      # port 5433 sur la machine → 5432 dans le conteneur
+    volumes:
+      - pgdata-dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U invoicepay -d invoicepay"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pgdata-dev:
