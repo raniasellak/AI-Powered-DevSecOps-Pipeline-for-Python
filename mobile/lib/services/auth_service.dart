@@ -47,13 +47,13 @@ class AuthService {
     final data = await _authenticate('/auth/login',
         {'username': email, 'password': password}, 'Identifiants invalides');
     if (data['mfa_required'] == true) return data['access_token'] as String;
-    await _saveTokens(data);
+    await saveTokens(data);
     return null;
   }
 
   /// Deuxième étape de la connexion : code à 6 chiffres.
   Future<void> validateMfa(String tempToken, String code) async =>
-      _saveTokens(await _authenticate(
+      saveTokens(await _authenticate(
           '/auth/mfa/validate',
           jsonEncode({'temp_token': tempToken, 'code': code}),
           'Code invalide ou expiré',
@@ -77,7 +77,7 @@ class AuthService {
     return jsonDecode(res.body) as Map<String, dynamic>;
   }
 
-  Future<void> _saveTokens(Map<String, dynamic> data) async {
+  static Future<void> saveTokens(Map<String, dynamic> data) async {
     await _storage.write(key: _accessKey, value: data['access_token'] as String);
     await _storage.write(
         key: _refreshKey, value: data['refresh_token'] as String);

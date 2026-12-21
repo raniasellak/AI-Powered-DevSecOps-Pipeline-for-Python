@@ -5,6 +5,7 @@ import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/auth_widgets.dart';
 import '../widgets/ip_widgets.dart';
+import 'change_password_screen.dart';
 import 'forgot_password_screen.dart';
 import 'verify_email_screen.dart';
 
@@ -80,10 +81,18 @@ class _SecurityScreenState extends State<SecurityScreen> {
               trailing: Switch(value: _mfa, onChanged: (_) => _toggleMfa()),
             ),
             _tile(
-              icon: Icons.lock_reset,
+              icon: Icons.password,
               color: AppTheme.primary,
               title: 'Changer de mot de passe',
-              subtitle: 'Avec un lien envoyé par e-mail',
+              subtitle: 'Avec votre mot de passe actuel',
+              onTap: () => _open(ChangePasswordScreen(api: widget.api)),
+              trailing: const Icon(Icons.arrow_forward_ios, size: 14),
+            ),
+            _tile(
+              icon: Icons.lock_reset,
+              color: AppTheme.secondary,
+              title: 'Mot de passe oublié',
+              subtitle: 'Recevoir un lien par e-mail',
               onTap: () =>
                   _open(ForgotPasswordScreen(api: widget.api, email: _email)),
               trailing: const Icon(Icons.arrow_forward_ios, size: 14),

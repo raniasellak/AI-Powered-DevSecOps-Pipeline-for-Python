@@ -127,6 +127,14 @@ class ApiService {
       await request('PATCH', '/auth/me', body: profile)
           as Map<String, dynamic>;
 
+  /// Le serveur révoque toutes les sessions et renvoie de nouveaux jetons,
+  /// enregistrés ici pour que l'appareil reste connecté.
+  /// 401 = mot de passe actuel incorrect, pas une session expirée.
+  Future<void> changePassword(String current, String newPassword) async =>
+      AuthService.saveTokens(await request('POST', '/auth/change-password',
+          body: {'current_password': current, 'new_password': newPassword},
+          codeCheck: true) as Map<String, dynamic>);
+
   Future<void> resendVerification() =>
       request('POST', '/auth/resend-verification');
 
