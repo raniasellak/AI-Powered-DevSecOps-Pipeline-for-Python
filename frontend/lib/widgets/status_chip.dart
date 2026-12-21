@@ -15,7 +15,9 @@ class StatusChip extends StatelessWidget {
         return AppTheme.success;
       case 'rejected':
       case 'cancelled':
+      case 'expired':
         return AppTheme.accent;
+      case 'draft':
       case 'delivered':
       case 'invoiced':
         return AppTheme.warning;

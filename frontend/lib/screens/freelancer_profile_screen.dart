@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ip_widgets.dart';
+import '../services/api_service.dart';
+import 'jobs_screen.dart';
 import 'login_screen.dart';
 
 class FreelancerProfileScreen extends StatelessWidget {
@@ -10,12 +12,13 @@ class FreelancerProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final skills = (fl['skills'] as List).cast<String>();
-    final portfolio = [
-      'https://images.unsplash.com/photo-1561070791-2526d30994b5?w=300&h=200&fit=crop&q=70',
-      'https://images.unsplash.com/photo-1503387762-592deb58ef4e?w=300&h=200&fit=crop&q=70',
-      'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=300&h=200&fit=crop&q=70',
-    ];
+    // skills peut arriver comme List<String> (données locales) ou String CSV (API)
+    final rawSkills = fl['skills'];
+    final skills = rawSkills is List
+        ? rawSkills.cast<String>()
+        : (rawSkills as String? ?? '').split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+    final bio = fl['bio'] as String? ?? '';
+    final email = fl['email'] as String? ?? '';
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg(context),
       body: CustomScrollView(slivers: [
@@ -32,10 +35,10 @@ class FreelancerProfileScreen extends StatelessWidget {
               Container(decoration: const BoxDecoration(gradient: AppTheme.darkBgGradient)),
               Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                 const SizedBox(height: 40),
-                IPAvatar(imageUrl: fl['photo'] as String, name: fl['name'] as String, size: 72),
+                IPAvatar(imageUrl: fl['photo'] as String? ?? '', name: fl['name'] as String? ?? 'F', size: 72),
                 const SizedBox(height: 10),
-                Text(fl['name'] as String, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
-                Text(fl['title'] as String, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                Text(fl['name'] as String? ?? '', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+                Text(fl['title'] as String? ?? '', style: const TextStyle(color: Colors.white70, fontSize: 13)),
                 const SizedBox(height: 6),
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   const Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 14),
@@ -52,20 +55,30 @@ class FreelancerProfileScreen extends StatelessWidget {
           sliver: SliverList(delegate: SliverChildListDelegate([
             // Stats
             Row(children: [
-              Expanded(child: _statTile(context, fl['rate'] as String, 'Hourly Rate', Icons.attach_money, AppTheme.success)),
+              Expanded(child: _statTile(context, fl['rate'] as String? ?? '—', 'Hourly Rate', Icons.attach_money, AppTheme.success)),
               const SizedBox(width: 10),
-              Expanded(child: _statTile(context, '${fl['reviews']} jobs', 'Completed', Icons.check_circle_outline, AppTheme.primary)),
+              Expanded(child: _statTile(context, '${fl['reviews'] ?? 0} missions', 'Réalisées', Icons.check_circle_outline, AppTheme.primary)),
               const SizedBox(width: 10),
-              Expanded(child: _statTile(context, fl['location'] as String, 'Location', Icons.place_outlined, AppTheme.secondary)),
+              Expanded(child: _statTile(context, fl['location'] as String? ?? '—', 'Localisation', Icons.place_outlined, AppTheme.secondary)),
             ]),
             const SizedBox(height: 20),
 
-            // About
+            // About — bio réelle si disponible
             IPCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('About', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppTheme.textColor(context))),
+              Text('À propos', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppTheme.textColor(context))),
               const SizedBox(height: 10),
-              Text('Passionate ${fl['title']} with over 7 years of experience working with international clients across multiple industries. I combine creativity with technical expertise to deliver outstanding results on every project. My approach is collaborative, transparent, and always focused on exceeding client expectations.',
-                  style: TextStyle(fontSize: 13.5, color: AppTheme.textMutedColor(context), height: 1.65)),
+              Text(
+                bio.isNotEmpty ? bio : 'Professionnel inscrit sur InvoicePay.',
+                style: TextStyle(fontSize: 13.5, color: AppTheme.textMutedColor(context), height: 1.65),
+              ),
+              if (email.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Row(children: [
+                  const Icon(Icons.email_outlined, size: 14, color: AppTheme.primary),
+                  const SizedBox(width: 6),
+                  Text(email, style: const TextStyle(fontSize: 12, color: AppTheme.primary)),
+                ]),
+              ],
             ])),
             const SizedBox(height: 14),
 
@@ -82,45 +95,33 @@ class FreelancerProfileScreen extends StatelessWidget {
             ])),
             const SizedBox(height: 14),
 
-            // Portfolio
+            // Avis clients (uniquement si réels)
             IPCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Portfolio', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppTheme.textColor(context))),
+              Text('Avis clients', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppTheme.textColor(context))),
               const SizedBox(height: 12),
-              SizedBox(height: 130, child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: portfolio.length,
-                itemBuilder: (_, i) => Container(
-                  width: 180, margin: EdgeInsets.only(right: i < portfolio.length-1 ? 10 : 0),
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(10),
-                      boxShadow: AppTheme.shadowSm),
-                  clipBehavior: Clip.antiAlias,
-                  child: Image.network(portfolio[i], fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(color: AppTheme.primaryLight,
-                          child: const Icon(Icons.image_outlined, color: AppTheme.primary, size: 32))),
+              if ((fl['reviews'] as num? ?? 0) > 0)
+                ..._reviews(context)
+              else
+                Text(
+                  'Aucun avis client pour le moment.',
+                  style: TextStyle(fontSize: 13, color: AppTheme.textMutedColor(context)),
                 ),
-              )),
-            ])),
-            const SizedBox(height: 14),
-
-            // Reviews
-            IPCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Client Reviews', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppTheme.textColor(context))),
-              const SizedBox(height: 12),
-              ..._reviews(context),
             ])),
             const SizedBox(height: 20),
 
-            // CTA
+            // CTA : redirige vers les offres si déjà connecté, sinon Login
             IPButton(
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginScreen())),
+              onPressed: () async {
+                final token = await ApiService.getAccessToken();
+                if (!context.mounted) return;
+                if (token != null && token.isNotEmpty) {
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const JobsScreen()));
+                } else {
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginScreen()));
+                }
+              },
               height: 52,
-              child: const Text('Contact & Hire', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
-            ),
-            const SizedBox(height: 8),
-            IPButton(
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginScreen())),
-              height: 48, outlined: true,
-              child: Text('Send Message', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppTheme.textColor(context))),
+              child: const Text('Voir les offres & recruter', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
             ),
             const SizedBox(height: 32),
           ])),

@@ -1,347 +1,267 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ip_widgets.dart';
 
+/// Écran Factures connecté à l'API P3 (/v1/invoices).
 class InvoicesScreen extends StatefulWidget {
   const InvoicesScreen({super.key});
   @override
   State<InvoicesScreen> createState() => _InvoicesScreenState();
 }
 
-class _InvoicesScreenState extends State<InvoicesScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _fadeCtrl;
-  late Animation<double> _fadeAnim;
-
-  // DonnÃ©es mock â€” Ã  connecter Ã  l'API Invoices (P3) quand disponible
-  final List<Map<String, dynamic>> _invoices = [
-    {
-      'id': 'INV-2026-001',
-      'client': 'Acme Corp',
-      'amount': 2500.00,
-      'currency': 'MAD',
-      'status': 'paid',
-      'date': '01/12/2026',
-      'due': '15/12/2026',
-    },
-    {
-      'id': 'INV-2026-002',
-      'client': 'TechStart SAS',
-      'amount': 1800.00,
-      'currency': 'MAD',
-      'status': 'pending',
-      'date': '05/12/2026',
-      'due': '20/12/2026',
-    },
-    {
-      'id': 'INV-2026-003',
-      'client': 'Digital Agency',
-      'amount': 4200.00,
-      'currency': 'MAD',
-      'status': 'overdue',
-      'date': '10/11/2026',
-      'due': '25/11/2026',
-    },
-    {
-      'id': 'INV-2026-004',
-      'client': 'StartupX',
-      'amount': 950.00,
-      'currency': 'MAD',
-      'status': 'draft',
-      'date': '08/12/2026',
-      'due': '22/12/2026',
-    },
-  ];
+class _InvoicesScreenState extends State<InvoicesScreen> {
+  List<Map<String, dynamic>> _invoices = [];
+  bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _fadeCtrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 600));
-    _fadeAnim = CurvedAnimation(parent: _fadeCtrl, curve: Curves.easeOut);
-    _fadeCtrl.forward();
+    _load();
   }
 
-  @override
-  void dispose() {
-    _fadeCtrl.dispose();
-    super.dispose();
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final data = await ApiService.listInvoices();
+      if (!mounted) return;
+      setState(() {
+        _invoices = data;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString().replaceFirst('Exception: ', '');
+        _loading = false;
+      });
+    }
+  }
+
+  String _formatDate(String? iso) {
+    if (iso == null || iso.isEmpty) return '—';
+    try {
+      final dt = DateTime.parse(iso).toLocal();
+      return '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
+    } catch (_) {
+      return iso;
+    }
+  }
+
+  String _shortHash(String? hash) {
+    if (hash == null || hash.isEmpty) return '—';
+    return hash.length > 16 ? '${hash.substring(0, 16)}…' : hash;
+  }
+
+  Future<void> _verify(String invoiceId) async {
+    try {
+      final res = await ApiService.verifyInvoice(invoiceId);
+      if (!mounted) return;
+      final valid = res['valid'] == true;
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Row(children: [
+            Icon(valid ? Icons.verified : Icons.warning_amber,
+                color: valid ? AppTheme.success : AppTheme.accent),
+            const SizedBox(width: 8),
+            Text(valid ? 'Facture intègre' : 'Intégrité compromise'),
+          ]),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Hash stocké : ${_shortHash(res['stored_hash'] as String?)}'),
+              Text('Hash recalculé : ${_shortHash(res['recomputed_hash'] as String?)}'),
+              Text('Hash ancré : ${_shortHash(res['anchored_hash'] as String?)}'),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fermer')),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
+  Future<void> _showPayLink(String invoiceId) async {
+    try {
+      final res = await ApiService.generatePayLink(invoiceId);
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Lien de paiement sécurisé'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SelectableText((res['pay_url'] as String?) ?? ''),
+              const SizedBox(height: 8),
+              Text('Expire le : ${_formatDate(res['expires_at'] as String?)}',
+                  style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fermer')),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final totalPaid = _invoices
-        .where((i) => i['status'] == 'paid')
-        .fold(0.0, (s, i) => s + (i['amount'] as double));
-    final totalPending = _invoices
-        .where((i) => i['status'] == 'pending')
-        .fold(0.0, (s, i) => s + (i['amount'] as double));
+    final total = _invoices.fold<double>(
+      0,
+      (sum, inv) => sum + ((inv['amount'] as num?)?.toDouble() ?? 0),
+    );
+    final paidCount = _invoices.where((i) => i['mission_status'] == 'paid').length;
 
     return Scaffold(
-      backgroundColor: AppTheme.bg,
-      body: FadeTransition(
-          opacity: _fadeAnim,
-          child: SafeArea(
-            child: Column(
-              children: [
-                // â”€â”€ AppBar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: Row(
+      backgroundColor: AppTheme.scaffoldBg(context),
+      appBar: AppBar(
+        backgroundColor: AppTheme.surface(context),
+        elevation: 0,
+        title: Text('Mes factures',
+            style: TextStyle(fontWeight: FontWeight.w800, color: AppTheme.textColor(context))),
+        actions: [
+          IconButton(icon: const Icon(Icons.refresh), onPressed: _load),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
+          : _error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.error_outline, color: AppTheme.accent, size: 42),
+                      const SizedBox(height: 12),
+                      Text(_error!, textAlign: TextAlign.center),
+                      const SizedBox(height: 16),
+                      IPButton(onPressed: _load, child: const Text('Réessayer', style: TextStyle(color: Colors.white))),
+                    ]),
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
                     children: [
-                      IconButton(
-                        icon: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: AppTheme.textMuted,
-                            borderRadius: BorderRadius.circular(10),
+                      Row(children: [
+                        Expanded(
+                          child: IPCard(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text('Total facturé', style: TextStyle(fontSize: 12, color: AppTheme.textMutedColor(context))),
+                              const SizedBox(height: 4),
+                              Text('${total.toStringAsFixed(2)} MAD',
+                                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.primary)),
+                            ]),
                           ),
-                          child: const Icon(Icons.arrow_back,
-                              color: AppTheme.text, size: 20),
                         ),
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                      const SizedBox(width: 10),
-                      const Text('Mes Factures',
-                          style: TextStyle(fontSize: 20,
-                              fontWeight: FontWeight.bold, color: AppTheme.text)),
-                      const Spacer(),
-                      _newInvoiceBtn(),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: IPCard(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text('Payées / Total', style: TextStyle(fontSize: 12, color: AppTheme.textMutedColor(context))),
+                              const SizedBox(height: 4),
+                              Text('$paidCount / ${_invoices.length}',
+                                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.textColor(context))),
+                            ]),
+                          ),
+                        ),
+                      ]),
+                      const SizedBox(height: 16),
+                      if (_invoices.isEmpty)
+                        IPCard(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(children: [
+                              Icon(Icons.receipt_long_outlined, size: 44, color: AppTheme.textMutedColor(context)),
+                              const SizedBox(height: 10),
+                              Text('Aucune facture pour le moment.',
+                                  style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.textColor(context))),
+                              const SizedBox(height: 4),
+                              Text('Les factures générées depuis vos missions confirmées apparaîtront ici.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontSize: 12, color: AppTheme.textMutedColor(context))),
+                            ]),
+                          ),
+                        )
+                      else
+                        ..._invoices.map((inv) {
+                          final isPaid = inv['mission_status'] == 'paid';
+                          final amount = ((inv['amount'] as num?)?.toDouble() ?? 0).toStringAsFixed(2);
+                          final currency = (inv['currency'] as String?) ?? 'MAD';
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: IPCard(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Row(children: [
+                                  const Icon(Icons.receipt_long, color: AppTheme.primary),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(inv['number'] as String? ?? '—',
+                                        style: TextStyle(fontWeight: FontWeight.w800, color: AppTheme.textColor(context))),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: (isPaid ? AppTheme.success : AppTheme.warning).withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      isPaid ? 'Payée' : 'En attente',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: isPaid ? AppTheme.success : AppTheme.warning,
+                                      ),
+                                    ),
+                                  ),
+                                ]),
+                                const SizedBox(height: 6),
+                                Text(inv['mission_title'] as String? ?? 'Mission',
+                                    style: TextStyle(color: AppTheme.textMutedColor(context), fontSize: 13)),
+                                const SizedBox(height: 6),
+                                Text('$amount $currency  ·  ${_formatDate(inv['created_at'] as String?)}',
+                                    style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.textColor(context))),
+                                const SizedBox(height: 10),
+                                Wrap(spacing: 8, runSpacing: 8, children: [
+                                  OutlinedButton.icon(
+                                    onPressed: () => _verify(inv['id'] as String),
+                                    icon: const Icon(Icons.verified_user_outlined, size: 16),
+                                    label: const Text('Vérifier'),
+                                  ),
+                                  if (!isPaid)
+                                    ElevatedButton.icon(
+                                      onPressed: () => _showPayLink(inv['id'] as String),
+                                      icon: const Icon(Icons.link, size: 16),
+                                      label: const Text('Lien de paiement'),
+                                    ),
+                                ]),
+                              ]),
+                            ),
+                          );
+                        }),
                     ],
                   ),
                 ),
-
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      children: [
-                        // â”€â”€ RÃ©sumÃ© â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-                        Row(children: [
-                          Expanded(child: _summaryCard(
-                            'EncaissÃ©',
-                            '${totalPaid.toStringAsFixed(0)} MAD',
-                            Icons.check_circle_outline,
-                            AppTheme.secondary,
-                            const LinearGradient(
-                                colors: [Color(0xFF00B09B), AppTheme.secondary]),
-                          )),
-                          const SizedBox(width: 12),
-                          Expanded(child: _summaryCard(
-                            'En attente',
-                            '${totalPending.toStringAsFixed(0)} MAD',
-                            Icons.hourglass_empty,
-                            Colors.orange,
-                            const LinearGradient(
-                                colors: [Color(0xFFf093fb), Color(0xFFf5576c)]),
-                          )),
-                        ]),
-                        const SizedBox(height: 20),
-
-                        // â”€â”€ Liste â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text('Toutes les factures',
-                                style: TextStyle(fontSize: 16,
-                                    fontWeight: FontWeight.bold, color: AppTheme.text)),
-                            Text('${_invoices.length} factures',
-                                style: TextStyle(
-                                    color: AppTheme.textMuted,
-                                    fontSize: 12)),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        ..._invoices.map((inv) => _invoiceTile(inv)),
-
-                        SizedBox(height: 20),
-                        // Note API
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: AppTheme.primary.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                                color: AppTheme.primary.withValues(alpha: 0.2)),
-                          ),
-                          child: Row(children: [
-                            const Icon(Icons.info_outline,
-                                color: AppTheme.primary, size: 18),
-                            const SizedBox(width: 10),
-                            Expanded(child: Text(
-                              'Module Invoices (P3) : hash PDF + audit log chaÃ®nÃ© disponibles via l\'API /invoices.',
-                              style: TextStyle(
-                                  color: AppTheme.textMuted,
-                                  fontSize: 11, height: 1.5),
-                            )),
-                          ]),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
     );
-  }
-  Widget _newInvoiceBtn() {
-    return GestureDetector(
-      onTap: () => _showComingSoon('CrÃ©ation de facture'),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-              colors: [AppTheme.primary, Color(0xFF3B82F6)]),
-          borderRadius: BorderRadius.circular(10),
-          boxShadow: [BoxShadow(
-              color: AppTheme.primary.withValues(alpha: 0.4),
-              blurRadius: 12, offset: const Offset(0, 4))],
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.add, color: AppTheme.text, size: 18),
-            SizedBox(width: 6),
-            Text('Nouvelle', style: TextStyle(color: AppTheme.text,
-                fontWeight: FontWeight.bold, fontSize: 13)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _summaryCard(String title, String value, IconData icon,
-      Color color, LinearGradient gradient) {
-    return IPCard(
-      padding: const EdgeInsets.all(16),
-      borderRadius: 16,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(
-          width: 36, height: 36,
-          decoration: BoxDecoration(
-              gradient: gradient, borderRadius: BorderRadius.circular(10)),
-          child: Icon(icon, color: AppTheme.text, size: 18),
-        ),
-        const SizedBox(height: 10),
-        Text(title, style: TextStyle(
-            color: AppTheme.textMuted, fontSize: 11)),
-        const SizedBox(height: 2),
-        Text(value, style: const TextStyle(
-            color: AppTheme.text, fontWeight: FontWeight.bold, fontSize: 15)),
-      ]),
-    );
-  }
-
-  Widget _invoiceTile(Map<String, dynamic> inv) {
-    final status = inv['status'] as String;
-    final statusConfig = _statusConfig(status);
-    return GestureDetector(
-      onTap: () => _showComingSoon('DÃ©tail facture ${inv['id']}'),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppTheme.textMuted,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.textMuted),
-        ),
-        child: Row(children: [
-          Container(
-            width: 44, height: 44,
-            decoration: BoxDecoration(
-              gradient: statusConfig['gradient'] as LinearGradient,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(statusConfig['icon'] as IconData,
-                color: AppTheme.text, size: 20),
-          ),
-          const SizedBox(width: 14),
-          Expanded(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(inv['id'] as String,
-                      style: const TextStyle(color: AppTheme.text,
-                          fontWeight: FontWeight.bold, fontSize: 13)),
-                  Text('${(inv['amount'] as double).toStringAsFixed(0)} ${inv['currency']}',
-                      style: const TextStyle(color: AppTheme.text,
-                          fontWeight: FontWeight.bold, fontSize: 14)),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(inv['client'] as String,
-                      style: TextStyle(color: AppTheme.textMuted,
-                          fontSize: 12)),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: (statusConfig['color'] as Color).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(statusConfig['label'] as String,
-                        style: TextStyle(
-                            color: statusConfig['color'] as Color,
-                            fontSize: 10, fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text('Ã‰chÃ©ance : ${inv['due']}',
-                  style: TextStyle(color: AppTheme.textMuted,
-                      fontSize: 11)),
-            ],
-          )),
-        ]),
-      ),
-    );
-  }
-
-  Map<String, dynamic> _statusConfig(String status) {
-    switch (status) {
-      case 'paid':
-        return {
-          'label': 'PayÃ©e', 'color': AppTheme.secondary,
-          'icon': Icons.check_circle,
-          'gradient': const LinearGradient(
-              colors: [Color(0xFF00B09B), AppTheme.secondary]),
-        };
-      case 'pending':
-        return {
-          'label': 'En attente', 'color': Colors.orange,
-          'icon': Icons.access_time,
-          'gradient': const LinearGradient(
-              colors: [Color(0xFFf7971e), Color(0xFFffd200)]),
-        };
-      case 'overdue':
-        return {
-          'label': 'En retard', 'color': AppTheme.accent,
-          'icon': Icons.warning_amber,
-          'gradient': const LinearGradient(
-              colors: [Color(0xFFf5576c), AppTheme.accent]),
-        };
-      default:
-        return {
-          'label': 'Brouillon', 'color': AppTheme.textMuted,
-          'icon': Icons.edit_note,
-          'gradient': const LinearGradient(
-              colors: [Color(0xFF485563), Color(0xFF29323c)]),
-        };
-    }
-  }
-
-  void _showComingSoon(String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('$feature â€” disponible dans la prochaine version'),
-      backgroundColor: AppTheme.bgCard,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    ));
   }
 }

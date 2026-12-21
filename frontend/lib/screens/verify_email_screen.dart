@@ -1,6 +1,7 @@
 ﻿import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ip_widgets.dart';
 import 'login_screen.dart';
@@ -26,7 +27,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   Future<void> _verify() async {
     try {
       final r = await http.get(
-        Uri.parse('/auth/verify-email?token=\'),
+        Uri.parse('${ApiService.baseUrl}/auth/verify-email?token=${Uri.encodeQueryComponent(widget.token)}'),
         headers: {'Content-Type': 'application/json'},
       );
       final body = jsonDecode(r.body);

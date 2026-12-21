@@ -19,6 +19,11 @@ on:
   pull_request:
     branches: [main, master]
 
+# Moindre privilège par défaut (Checkov CKV2_GHA_1) ; security-scan
+# ajoute pull-requests: write pour son commentaire de PR.
+permissions:
+  contents: read
+
 jobs:
   # ── 1. Tests ───────────────────────────────────────────────────────────────
   pytest:

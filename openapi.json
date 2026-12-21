@@ -335,6 +335,135 @@
             "OAuth2PasswordBearer": []
           }
         ]
+      },
+      "patch": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Update Profile",
+        "description": "Mise à jour partielle du profil (nom affiché, bio, photo, lieu,\ncompétences, tarif horaire). Une chaîne vide (\"\") efface le champ.",
+        "operationId": "update_profile_auth_me_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserUpdateProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/auth/freelancers": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "List Freelancers",
+        "description": "Liste publique des freelances inscrits (sans exposer d'email privé ni MFA).\nFiltre optionnel par mot-clé (q) sur le nom/bio/skills et par ville.",
+        "operationId": "list_freelancers_auth_freelancers_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "location",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FreelancerPublicRead"
+                  },
+                  "title": "Response List Freelancers Auth Freelancers Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/auth/admin/ping": {
@@ -560,6 +689,53 @@
         }
       }
     },
+    "/auth/change-password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Change Password",
+        "description": "Changement de mot de passe pour l'utilisateur connecté.\nVérifie le mot de passe actuel, révoque toutes les sessions\nexistantes et retourne une nouvelle paire de jetons pour la\nsession en cours.",
+        "operationId": "change_password_auth_change_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Token"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/organisations/": {
       "post": {
         "tags": [
@@ -595,6 +771,37 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/organisations/mine": {
+      "get": {
+        "tags": [
+          "organisations"
+        ],
+        "summary": "My Organisations",
+        "description": "Liste les organisations dont l'utilisateur connecté est membre.",
+        "operationId": "my_organisations_organisations_mine_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OrgRead"
+                  },
+                  "type": "array",
+                  "title": "Response My Organisations Organisations Mine Get"
                 }
               }
             }
@@ -707,7 +914,7 @@
           "organisations"
         ],
         "summary": "Invite Member",
-        "description": "Seul l'owner peut inviter des membres.",
+        "description": "Invite un membre à l'organisation.\n- Si la personne a déjà un compte → elle est simplement ajoutée.\n- Si elle n'a pas de compte → un compte 'freelance' lui est créé\n  avec un mot de passe temporaire aléatoire, et un email d'invitation\n  lui est envoyé APRÈS validation en base.\nSeul l'owner peut effectuer cette opération.",
         "operationId": "invite_member_organisations__org_id__members_post",
         "security": [
           {
@@ -2438,6 +2645,461 @@
         }
       }
     },
+    "/v1/invoices": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "List Invoices",
+        "description": "Liste toutes les factures visibles par l'utilisateur connecté :\n- admin : toutes les factures ;\n- freelance : factures de ses missions ;\n- entreprise : factures des missions de ses organisations (ou en tant que client).",
+        "operationId": "list_invoices_v1_invoices_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InvoiceSummaryRead"
+                  },
+                  "type": "array",
+                  "title": "Response List Invoices V1 Invoices Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/invoices/{invoice_id}": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "Get Invoice",
+        "description": "Retourne le détail d'une facture (réservé aux parties de la mission).",
+        "operationId": "get_invoice_v1_invoices__invoice_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceSummaryRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/missions/{mission_id}/invoice": {
+      "post": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "Generate Invoice",
+        "description": "Génère la facture d'une mission confirmée.\nRéservé au freelance de la mission (ou à un admin) : un autre utilisateur\nconnecté ne peut pas facturer la mission de quelqu'un d'autre.\nLe montant est verrouillé sur celui de la mission.\nAncre automatiquement le hash sur la blockchain.",
+        "operationId": "generate_invoice_v1_missions__mission_id__invoice_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mission Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/invoices/{invoice_id}/pay-link": {
+      "post": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "Get Pay Link",
+        "description": "Génère un lien de paiement signé à usage unique (valable 48h).\nRéservé au freelance de la mission (ou à un admin) : sinon n'importe quel\nutilisateur connecté pourrait obtenir le lien de paiement d'une autre facture.",
+        "operationId": "get_pay_link_v1_invoices__invoice_id__pay_link_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoicePayLink"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pay/{token}": {
+      "post": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "Use Pay Link",
+        "description": "Consomme un lien de paiement signé (à usage unique).\n- POST et non GET : un GET doit rester sans effet. Sinon un aperçu de lien\n  (messagerie, antivirus, robot) qui ouvre l'URL consommerait le lien\n  avant le payeur.\n- Refuse si expiré ou déjà utilisé.",
+        "operationId": "use_pay_link_v1_pay__token__post",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/invoices/{invoice_id}/proof": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "Get Blockchain Proof",
+        "description": "Retourne la preuve blockchain d'une facture.\nRéservé aux parties de la mission (freelance, client, membres de\nl'entreprise) et aux admins : pas de lecture des factures des autres (IDOR).",
+        "operationId": "get_blockchain_proof_v1_invoices__invoice_id__proof_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockchainProofRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/invoices/{invoice_id}/pdf": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "Download Invoice Pdf",
+        "description": "Télécharge la facture en PDF.",
+        "operationId": "download_invoice_pdf_v1_invoices__invoice_id__pdf_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/invoices/{invoice_id}/verify": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "Verify Invoice",
+        "description": "Vérifie l'intégrité d'une facture : le PDF régénéré depuis la base doit\navoir le même SHA-256 que celui enregistré et ancré à sa création.",
+        "operationId": "verify_invoice_v1_invoices__invoice_id__verify_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceIntegrity"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/history": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "Get My History",
+        "description": "Retourne l'historique des missions payées du freelance connecté.\nRègle d'intégrité : seules les missions avec statut 'paid' apparaissent.",
+        "operationId": "get_my_history_v1_me_history_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HistoryEntry"
+                  },
+                  "type": "array",
+                  "title": "Response Get My History V1 Me History Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/audit-logs": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "Get Audit Logs",
+        "description": "Retourne le journal d'audit — réservé aux admins.",
+        "operationId": "get_audit_logs_v1_audit_logs_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AuditLogRead"
+                  },
+                  "type": "array",
+                  "title": "Response Get Audit Logs V1 Audit Logs Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/audit-logs/verify": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "Verify Audit Logs",
+        "description": "Recalcule la chaîne de hash du journal — réservé aux admins.",
+        "operationId": "verify_audit_logs_v1_audit_logs_verify_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditChainStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -2548,6 +3210,129 @@
         ],
         "title": "ApplicationRead"
       },
+      "AuditChainStatus": {
+        "properties": {
+          "entries": {
+            "type": "integer",
+            "title": "Entries"
+          },
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entries",
+          "valid"
+        ],
+        "title": "AuditChainStatus",
+        "description": "Résultat de la vérification de la chaîne du journal d'audit."
+      },
+      "AuditLogRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Actor Id"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "resource": {
+            "type": "string",
+            "title": "Resource"
+          },
+          "resource_id": {
+            "type": "string",
+            "title": "Resource Id"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "prev_hash": {
+            "type": "string",
+            "title": "Prev Hash"
+          },
+          "entry_hash": {
+            "type": "string",
+            "title": "Entry Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "seq",
+          "actor_id",
+          "action",
+          "resource",
+          "resource_id",
+          "detail",
+          "created_at",
+          "prev_hash",
+          "entry_hash"
+        ],
+        "title": "AuditLogRead"
+      },
+      "BlockchainProofRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Invoice Id"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          },
+          "tx_hash": {
+            "type": "string",
+            "title": "Tx Hash"
+          },
+          "anchored_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Anchored At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "invoice_id",
+          "content_hash",
+          "tx_hash",
+          "anchored_at"
+        ],
+        "title": "BlockchainProofRead"
+      },
       "Body_login_auth_login_post": {
         "properties": {
           "grant_type": {
@@ -2607,6 +3392,29 @@
         ],
         "title": "Body_login_auth_login_post"
       },
+      "ChangePasswordRequest": {
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Current Password"
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 12,
+            "title": "New Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "ChangePasswordRequest",
+        "description": "Changement de mot de passe par un utilisateur connecté."
+      },
       "ErrorRead": {
         "properties": {
           "detail": {
@@ -2634,6 +3442,92 @@
         ],
         "title": "ForgotPasswordRequest"
       },
+      "FreelancerPublicRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "bio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bio"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skills"
+          },
+          "hourly_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Rate"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "role",
+          "created_at"
+        ],
+        "title": "FreelancerPublicRead",
+        "description": "Profil public d'un freelance (sans email privé ni statut MFA)."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2646,6 +3540,356 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HistoryEntry": {
+        "properties": {
+          "mission": {
+            "$ref": "#/components/schemas/InvoiceMissionRead"
+          },
+          "invoice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "blockchain_proof": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BlockchainProofRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "mission",
+          "invoice",
+          "blockchain_proof"
+        ],
+        "title": "HistoryEntry",
+        "description": "Une entrée dans l'historique du freelance."
+      },
+      "InvoiceIntegrity": {
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Invoice Id"
+          },
+          "recomputed_hash": {
+            "type": "string",
+            "title": "Recomputed Hash"
+          },
+          "stored_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stored Hash"
+          },
+          "anchored_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchored Hash"
+          },
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "invoice_id",
+          "recomputed_hash",
+          "stored_hash",
+          "anchored_hash",
+          "valid"
+        ],
+        "title": "InvoiceIntegrity",
+        "description": "Résultat de la vérification d'une facture contre sa preuve ancrée."
+      },
+      "InvoiceMissionRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "freelance_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Freelance Id"
+          },
+          "client_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Client Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "delivered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered At"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "amount",
+          "status",
+          "freelance_id",
+          "client_id",
+          "created_at",
+          "delivered_at",
+          "paid_at"
+        ],
+        "title": "InvoiceMissionRead",
+        "description": "Mission vue depuis l historique du freelance (nom distinct du MissionRead de P2)."
+      },
+      "InvoicePayLink": {
+        "properties": {
+          "pay_url": {
+            "type": "string",
+            "title": "Pay Url"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pay_url",
+          "expires_at"
+        ],
+        "title": "InvoicePayLink",
+        "description": "Lien signé à usage limité envoyé au payeur."
+      },
+      "InvoiceRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "mission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mission Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount"
+          },
+          "tax_rate": {
+            "type": "number",
+            "title": "Tax Rate"
+          },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash"
+          },
+          "token_used": {
+            "type": "boolean",
+            "title": "Token Used"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "mission_id",
+          "number",
+          "amount",
+          "tax_rate",
+          "content_hash",
+          "token_used",
+          "created_at"
+        ],
+        "title": "InvoiceRead"
+      },
+      "InvoiceSummaryRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "mission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mission Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount"
+          },
+          "tax_rate": {
+            "type": "number",
+            "title": "Tax Rate"
+          },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash"
+          },
+          "token_used": {
+            "type": "boolean",
+            "title": "Token Used"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "mission_title": {
+            "type": "string",
+            "title": "Mission Title"
+          },
+          "mission_status": {
+            "type": "string",
+            "title": "Mission Status"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "MAD"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "has_proof": {
+            "type": "boolean",
+            "title": "Has Proof",
+            "default": false
+          },
+          "tx_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tx Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "mission_id",
+          "number",
+          "amount",
+          "tax_rate",
+          "content_hash",
+          "token_used",
+          "created_at",
+          "mission_title",
+          "mission_status"
+        ],
+        "title": "InvoiceSummaryRead",
+        "description": "Facture enrichie pour l'affichage mobile/web (mission + preuve)."
       },
       "LoginEventRead": {
         "properties": {
@@ -2802,6 +4046,28 @@
             "type": "string",
             "format": "date-time",
             "title": "Joined At"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
           }
         },
         "type": "object",
@@ -3458,6 +4724,72 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "bio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bio"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skills"
+          },
+          "hourly_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Rate"
           }
         },
         "type": "object",
@@ -3470,6 +4802,85 @@
           "created_at"
         ],
         "title": "UserRead"
+      },
+      "UserUpdateProfile": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "bio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bio"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skills"
+          },
+          "hourly_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Rate"
+          }
+        },
+        "type": "object",
+        "title": "UserUpdateProfile",
+        "description": "Mise à jour partielle du profil (tous les champs optionnels)."
       },
       "ValidationError": {
         "properties": {

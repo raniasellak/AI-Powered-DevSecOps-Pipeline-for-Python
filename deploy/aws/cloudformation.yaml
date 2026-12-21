@@ -1,0 +1,262 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  InvoicePay (P3) - infrastructure AWS du staging et de la production :
+  depot ECR, instance EC2 (Docker Compose + Caddy HTTPS), roles IAM, et
+  connexion GitHub Actions -> AWS par OIDC (aucune cle AWS dans GitHub).
+  Guide : docs/deploiement.md
+
+# Principes de securite :
+# - GitHub Actions obtient des identifiants AWS temporaires par OIDC, et
+#   seulement depuis les environnements GitHub "staging" et "production"
+#   de CE depot ;
+# - aucun port SSH ouvert : le deploiement passe par AWS Systems Manager
+#   (SSM Run Command), l'administration par SSM Session Manager ;
+# - IMDSv2 obligatoire, disque chiffre, image scannee a chaque push dans ECR ;
+# - les secrets (mots de passe PostgreSQL, cle JWT) sont generes sur
+#   l'instance au premier deploiement et n'en sortent jamais.
+
+Parameters:
+  GitHubRepository:
+    Type: String
+    Default: raniasellak/AI-Powered-DevSecOps-Pipeline-for-Python
+    Description: Depot GitHub autorise a deployer (proprietaire/nom)
+  GitHubBranch:
+    Type: String
+    Default: feature/p3-devsecops-pipeline
+    Description: Branche clonee au premier demarrage (doit contenir deploy/aws/bootstrap.sh)
+  CreateGitHubOidcProvider:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: >-
+      "false" si le compte AWS a deja un fournisseur OIDC
+      token.actions.githubusercontent.com (un seul par compte)
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC par defaut du compte (VPC -> Your VPCs -> "Default VPC = Yes")
+  InstanceType:
+    Type: String
+    Default: t3.micro
+    AllowedValues: [t3.micro, t2.micro, t3.small]
+    Description: t3.micro est eligible a l'offre gratuite dans la plupart des regions
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: Derniere Amazon Linux 2023 (mise a jour automatiquement)
+
+Conditions:
+  CreateOidc: !Equals [!Ref CreateGitHubOidcProvider, "true"]
+
+Resources:
+  # ---------------------------------------------------------------- ECR
+  ApiRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: invoicepay-api
+      ImageTagMutability: IMMUTABLE        # un tag = un commit, jamais reecrit
+      ImageScanningConfiguration:
+        ScanOnPush: true                   # scan de vulnerabilites par AWS
+      EncryptionConfiguration:
+        EncryptionType: KMS
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {"rules":[{"rulePriority":1,"description":"garder les 15 dernieres images",
+            "selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":15},
+            "action":{"type":"expire"}}]}
+
+  # ------------------------------------------------ GitHub Actions (OIDC)
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateOidc
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  GitHubDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: invoicepay-github-deploy
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - CreateOidc
+                - !Ref GitHubOidcProvider
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                # seuls les jobs lies aux environnements GitHub staging et
+                # production de ce depot peuvent prendre ce role
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${GitHubRepository}:environment:staging
+                  - !Sub repo:${GitHubRepository}:environment:production
+      Policies:
+        - PolicyName: push-image-and-deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: EcrLogin
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"              # cette action n'accepte pas de ressource precise
+              - Sid: EcrPush
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:DescribeImages
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource: !GetAtt ApiRepository.Arn
+              - Sid: DeployOnThisInstanceOnly
+                Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${ApiInstance}
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript
+              - Sid: ReadCommandResult
+                Effect: Allow
+                Action: ssm:GetCommandInvocation
+                Resource: "*"              # cette action n'accepte pas de ressource precise
+
+  # ------------------------------------------------------- EC2 : identite
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ec2.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: pull-api-image
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                Resource: !GetAtt ApiRepository.Arn
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  # ------------------------------------------------------- EC2 : reseau
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_260
+            comment: Port 80 public necessaire au certificat Let's Encrypt ; Caddy redirige tout vers HTTPS
+    Properties:
+      GroupDescription: InvoicePay - HTTP/HTTPS publics uniquement, pas de SSH
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - Description: HTTP (challenge ACME puis redirection HTTPS)
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - Description: HTTPS (API staging et production)
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+      SecurityGroupEgress:
+        - Description: Sorties HTTPS (ECR, SSM, GitHub, Lets Encrypt)
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - Description: Sorties HTTP (depots de paquets Amazon Linux)
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+
+  # ------------------------------------------------------- EC2 : machine
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        MetadataOptions:
+          HttpTokens: required             # IMDSv2 obligatoire
+          HttpPutResponseHopLimit: 1       # les conteneurs n'atteignent pas l'IMDS
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeSize: 20               # offre gratuite : jusqu'a 30 Go
+              VolumeType: gp3
+              Encrypted: true
+              DeleteOnTermination: true
+
+  ApiInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      SecurityGroupIds: [!GetAtt WebSecurityGroup.GroupId]
+      Monitoring: true
+      EbsOptimized: true
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      Tags:
+        - Key: Name
+          Value: invoicepay-api
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          # Preparation unique de la machine (voir deploy/aws/bootstrap.sh)
+          set -euo pipefail
+          dnf install -y git
+          git clone --depth 1 --branch ${GitHubBranch} https://github.com/${GitHubRepository}.git /opt/invoicepay/repo
+          bash /opt/invoicepay/repo/deploy/aws/bootstrap.sh
+
+  # Adresse IP fixe : l'URL HTTPS (nom sslip.io) ne change pas si l'instance
+  # est arretee puis redemarree.
+  ApiAddress:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref ApiInstance
+
+Outputs:
+  AwsRoleArn:
+    Description: Variable GitHub AWS_ROLE_ARN
+    Value: !GetAtt GitHubDeployRole.Arn
+  EcrRepository:
+    Description: Variable GitHub ECR_REPOSITORY
+    Value: !Ref ApiRepository
+  Ec2InstanceId:
+    Description: Variable GitHub EC2_INSTANCE_ID
+    Value: !Ref ApiInstance
+  StagingUrl:
+    Description: Variable GitHub STAGING_URL (environnement staging)
+    Value: !Sub
+      - https://staging.${Dashed}.sslip.io
+      - Dashed: !Join ["-", !Split [".", !Ref ApiAddress]]
+  ProductionUrl:
+    Description: Variable GitHub PRODUCTION_URL (environnement production)
+    Value: !Sub
+      - https://api.${Dashed}.sslip.io
+      - Dashed: !Join ["-", !Split [".", !Ref ApiAddress]]

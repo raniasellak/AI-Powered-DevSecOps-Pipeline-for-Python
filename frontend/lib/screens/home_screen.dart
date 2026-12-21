@@ -1,4 +1,5 @@
 ﻿import 'package:flutter/material.dart';
+import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ip_widgets.dart';
 import 'login_screen.dart';
@@ -20,6 +21,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _selectedIndustry = 'All Industries';
   final _scrollCtrl = ScrollController();
   bool _navScrolled = false;
+  List<Map<String, dynamic>> _apiFreelancers = [];
 
   final List<String> _industries = [
     'All Industries', 'Design & Creative', 'Architecture',
@@ -33,6 +35,15 @@ class _HomeScreenState extends State<HomeScreen> {
       final scrolled = _scrollCtrl.offset > 20;
       if (scrolled != _navScrolled) setState(() => _navScrolled = scrolled);
     });
+    _loadFreelancers();
+  }
+
+  Future<void> _loadFreelancers() async {
+    try {
+      final data = await ApiService.getFreelancers();
+      if (!mounted) return;
+      setState(() => _apiFreelancers = data.cast<Map<String, dynamic>>());
+    } catch (_) {}
   }
 
   @override
@@ -629,73 +640,93 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // ── FEATURED FREELANCERS ──────────────────────────────────────────────────
   Widget _buildFeaturedFreelancers() {
-    final freelancers = [
-      _FlData('Sarah Lin', 'Senior Brand Designer', 4.9, 153, '\$85/hr',
-          'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=100&h=100&fit=crop&crop=face&q=80'),
-      _FlData('David Miller', 'Architect & 3D Visualizer', 5.0, 38, '\$110/hr',
-          'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&h=100&fit=crop&crop=face&q=80'),
-      _FlData('Elena Rostova', 'Editorial Photographer', 4.9, 110, '\$95/hr',
-          'https://images.unsplash.com/photo-1619895862022-09114b41f16f?w=100&h=100&fit=crop&crop=face&q=80'),
-      _FlData('Marcus Vance', 'Marketing & Growth Specialist', 4.8, 614, '\$90/hr',
-          'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&h=100&fit=crop&crop=face&q=80'),
-    ];
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionLabel('Featured Freelancers'),
+        const SectionLabel('Freelancers inscrits'),
         const SizedBox(height: 10),
-        Text('Connect with Top-Rated\nFreelancers',
+        Text('Talents disponibles\nsur InvoicePay',
             style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppTheme.textColor(context), height: 1.2)),
         const SizedBox(height: 14),
-        // Filter tabs
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: ['All', 'Designers', 'Architects', 'Photographers', 'Marketers', 'Writers']
-                .map((t) => _filterTab(t, t == 'All'))
-                .toList(),
+        if (_apiFreelancers.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Center(
+              child: Column(children: [
+                Icon(Icons.people_outline, size: 40, color: AppTheme.textMutedColor(context)),
+                const SizedBox(height: 8),
+                Text('Aucun freelance inscrit pour le moment.',
+                    style: TextStyle(color: AppTheme.textMutedColor(context), fontSize: 13)),
+                const SizedBox(height: 6),
+                Text('Inscrivez-vous comme freelance pour apparaître ici !',
+                    style: TextStyle(color: AppTheme.textMutedColor(context), fontSize: 11.5)),
+              ]),
+            ),
+          )
+        else
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 1.5,
+            ),
+            itemCount: _apiFreelancers.length.clamp(0, 6),
+            itemBuilder: (_, i) {
+              final u = _apiFreelancers[i];
+              final rawEmail = u['email'] as String?;
+              final name   = (u['display_name'] as String?)?.isNotEmpty == true
+                  ? u['display_name'] as String
+                  : (rawEmail != null && rawEmail.contains('@')
+                      ? rawEmail.split('@').first
+                      : 'Freelance');
+              final title  = (u['bio'] as String? ?? '').isNotEmpty
+                  ? (u['bio'] as String).split('\n').first
+                  : 'Freelance';
+              final avatar = u['avatar_url'] as String? ?? '';
+              final rate   = u['hourly_rate'] as String? ?? '—';
+              final skills = (u['skills'] as String? ?? '').split(',')
+                  .map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+
+              return FreelancerCard(
+                name: name,
+                title: title.length > 42 ? '${title.substring(0, 39)}…' : title,
+                imageUrl: avatar,
+                rating: 5.0,
+                reviews: 0,
+                rate: rate,
+                onTap: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => FreelancerProfileScreen(fl: {
+                    'name': name,
+                    'title': title,
+                    'photo': avatar,
+                    'rating': 5.0,
+                    'reviews': 0,
+                    'rate': rate,
+                    'cat': skills.isNotEmpty ? skills.first : '',
+                    'location': u['location'] as String? ?? '—',
+                    'skills': skills.isNotEmpty ? skills : ['Freelance'],
+                    'badge': 'Inscrit',
+                    'bio': u['bio'] as String? ?? '',
+                    'email': u['email'] as String? ?? '',
+                  }),
+                )),
+              );
+            },
           ),
-        ),
-        const SizedBox(height: 16),
-        // Grid
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 1.5,
+        const SizedBox(height: 10),
+        Center(
+          child: OutlinedButton.icon(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FreelancersScreen())),
+            icon: const Icon(Icons.people_outlined, size: 16),
+            label: const Text('Voir tous les freelances'),
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: AppTheme.primary),
+              foregroundColor: AppTheme.primary,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            ),
           ),
-          itemCount: freelancers.length,
-          itemBuilder: (_, i) {
-            final f = freelancers[i];
-            return FreelancerCard(
-              name: f.name, title: f.title, imageUrl: f.imageUrl,
-              rating: f.rating, reviews: f.reviews, rate: f.rate,
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => FreelancerProfileScreen(fl: {'name': f.name, 'title': f.title, 'photo': f.imageUrl, 'rating': f.rating, 'reviews': f.reviews, 'rate': f.rate, 'cat': '', 'location': '🌍 International', 'skills': ['Figma','Design','UX'], 'badge': 'Top Rated'}))),
-            );
-          },
         ),
       ],
-    );
-  }
-
-  Widget _filterTab(String label, bool active) {
-    return GestureDetector(
-      onTap: () {},
-      child: Container(
-        margin: const EdgeInsets.only(right: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: active ? AppTheme.textColor(context) : AppTheme.surface(context),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: active ? AppTheme.textColor(context) : AppTheme.borderColor(context), width: 1.5),
-        ),
-        child: Text(label,
-            style: TextStyle(
-              fontSize: 12.5, fontWeight: FontWeight.w600,
-              color: active ? Colors.white : AppTheme.textMutedColor(context),
-            )),
-      ),
     );
   }
 
@@ -901,11 +932,4 @@ class _CatData {
   final String name, imageUrl;
   final IconData icon;
   _CatData(this.name, this.icon, this.imageUrl);
-}
-
-class _FlData {
-  final String name, title, rate, imageUrl;
-  final double rating;
-  final int reviews;
-  _FlData(this.name, this.title, this.rating, this.reviews, this.rate, this.imageUrl);
 }

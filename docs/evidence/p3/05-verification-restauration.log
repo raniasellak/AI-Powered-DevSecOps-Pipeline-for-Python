@@ -1,0 +1,19 @@
+OK  organizations        source=0    restaurée=0
+OK  users                source=2    restaurée=2
+OK  audit_logs           source=8    restaurée=8
+OK  login_events         source=0    restaurée=0
+OK  memberships          source=0    restaurée=0
+OK  offers               source=0    restaurée=0
+OK  organisations        source=0    restaurée=0
+OK  refresh_tokens       source=0    restaurée=0
+OK  applications         source=0    restaurée=0
+OK  organisation_members source=0    restaurée=0
+OK  missions             source=3    restaurée=3
+OK  invoices             source=3    restaurée=3
+OK  reviews              source=0    restaurée=0
+OK  blockchain_proofs    source=3    restaurée=3
+OK  chaîne d'audit       8 lignes
+OK  facture INV-2026-0001
+OK  facture INV-2026-0002
+OK  facture INV-2026-0003
+Restauration vérifiée

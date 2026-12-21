@@ -1,11 +1,11 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../services/missions_api.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ip_widgets.dart';
 import 'job_detail_screen.dart';
 import 'login_screen.dart';
 
-/// Liste des offres publiées (GET /offers).
+/// Liste des offres publiÃ©es (GET /offers).
 class JobsScreen extends StatefulWidget {
   const JobsScreen({super.key});
   @override
@@ -112,7 +112,7 @@ class _JobsScreenState extends State<JobsScreen> {
         icon: Icons.cloud_off_outlined,
         title: 'Chargement impossible',
         subtitle: _error!,
-        actionLabel: 'Réessayer',
+        actionLabel: 'RÃ©essayer',
         onAction: _load,
       );
     }
@@ -138,7 +138,7 @@ class _JobsScreenState extends State<JobsScreen> {
               onChanged: (_) => setState(() {}),
               style: TextStyle(color: AppTheme.textColor(context), fontSize: 14),
               decoration: InputDecoration(
-                  hintText: 'Titre, compétence, catégorie…',
+                  hintText: 'Titre, compÃ©tence, catÃ©gorieâ€¦',
                   hintStyle: TextStyle(color: AppTheme.textMutedColor(context), fontSize: 13),
                   border: InputBorder.none,
                   isDense: true,
@@ -147,7 +147,7 @@ class _JobsScreenState extends State<JobsScreen> {
           ]),
         ),
       ),
-      // Catégories
+      // CatÃ©gories
       Container(
         height: 48,
         color: dark ? AppTheme.dbgWhite : AppTheme.bgWhite,
@@ -188,7 +188,7 @@ class _JobsScreenState extends State<JobsScreen> {
               ? const EmptyState(
                   icon: Icons.work_off_outlined,
                   title: 'Aucune offre',
-                  subtitle: 'Aucune offre publiée ne correspond à votre recherche.')
+                  subtitle: 'Aucune offre publiÃ©e ne correspond Ã  votre recherche.')
               : RefreshIndicator(
                   onRefresh: _load,
                   child: ListView.builder(
@@ -253,3 +253,5 @@ class _JobsScreenState extends State<JobsScreen> {
         Text(text, style: TextStyle(fontSize: 12, color: AppTheme.textMutedColor(ctx))),
       ]);
 }
+
+
