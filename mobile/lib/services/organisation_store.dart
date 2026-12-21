@@ -1,7 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// Dernière organisation ouverte par chaque utilisateur : l'API n'a pas de
-/// route « mes organisations ».
+/// Dernière organisation ouverte par chaque utilisateur, rouverte d'office
+/// quand il en a plusieurs.
 class OrganisationStore {
   static const _storage = FlutterSecureStorage();
 

@@ -23,11 +23,13 @@ void main() {
   Future<List<String>> pump(WidgetTester tester,
       {List<Map<String, dynamic>> offers = const [],
       bool organisation = true,
+      bool remembered = true,
       int publishStatus = 200}) async {
+    const atlas = '{"id":"org1","name":"Atlas","owner_id":"moi"}';
     tester.view.physicalSize = const Size(1080, 3600);
     addTearDown(tester.view.resetPhysicalSize);
     FlutterSecureStorage.setMockInitialValues(
-        {'access_token': 'a', if (organisation) 'organisation_moi': 'org1'});
+        {'access_token': 'a', if (organisation && remembered) 'organisation_moi': 'org1'});
     final writes = <String>[];
     final api = ApiService(client: MockClient((req) async {
       if (req.method == 'POST') {
@@ -37,9 +39,11 @@ void main() {
             : http.Response('{"id":"o2"}', 201);
       }
       return http.Response(
-          req.url.path.endsWith('/offers')
-              ? jsonEncode(offers)
-              : '{"id":"org1","name":"Atlas"}',
+          switch (req.url.path) {
+            '/organisations/mine' => organisation ? '[$atlas]' : '[]',
+            final p when p.endsWith('/offers') => jsonEncode(offers),
+            _ => atlas,
+          },
           200);
     }));
     await tester.pumpWidget(
@@ -107,6 +111,14 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Publier'));
     await tester.pumpAndSettle();
     expect(writes, ['/offers/o1/publish']);
+  });
+
+  testWidgets('organisation pas encore ouverte : la sienne est retrouvée',
+      (tester) async {
+    await pump(tester, remembered: false);
+    expect(find.text('Nouvelle offre'), findsOneWidget);
+    expect(await const FlutterSecureStorage().read(key: 'organisation_moi'),
+        'org1');
   });
 
   testWidgets('sans organisation : invite à en choisir une', (tester) async {

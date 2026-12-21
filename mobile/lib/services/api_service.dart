@@ -219,6 +219,10 @@ class ApiService {
       await request('POST', '/organisations/', body: {'name': name})
           as Map<String, dynamic>;
 
+  /// Organisations dont l'utilisateur connecté est membre.
+  Future<List<Map<String, dynamic>>> getMyOrganisations() =>
+      _list('/organisations/mine');
+
   Future<Map<String, dynamic>> getOrganisation(String id) async =>
       await request('GET', '/organisations/$id') as Map<String, dynamic>;
 

@@ -7,18 +7,14 @@ import '../widgets/auth_widgets.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/ip_widgets.dart';
 
-final _uuid = RegExp(r'^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$');
-
 const _roles = {
   'owner': ('Propriétaire', AppTheme.primary),
   'manager': ('Manager', AppTheme.success),
   'finance': ('Finance', AppTheme.warning),
 };
 
-/// Membres d'une organisation : créer l'organisation, inviter, retirer.
-///
-/// L'API n'a pas de route « mes organisations » : on ouvre l'organisation par
-/// son identifiant, et l'app garde le dernier pour ne pas le retaper.
+/// Membres d'une organisation : choisir l'une de ses organisations, la créer,
+/// inviter, retirer. La dernière ouverte est rouverte au retour sur l'écran.
 class MembersScreen extends StatefulWidget {
   final ApiService api;
   final String userId;
@@ -30,11 +26,12 @@ class MembersScreen extends StatefulWidget {
 }
 
 class _MembersScreenState extends State<MembersScreen> {
-  final _orgId = TextEditingController();
   final _orgName = TextEditingController();
   final _email = TextEditingController();
   final _inviteKey = GlobalKey<FormState>();
   String _role = 'manager';
+  List<Map<String, dynamic>> _orgs = [];
+  bool _orgsLoaded = false;
   Map<String, dynamic>? _org;
   List<Map<String, dynamic>> _members = [];
   bool _loading = false;
@@ -45,23 +42,26 @@ class _MembersScreenState extends State<MembersScreen> {
   @override
   void initState() {
     super.initState();
-    _openLast();
+    _run(_loadOrganisations);
   }
 
   @override
   void dispose() {
-    _orgId.dispose();
     _orgName.dispose();
     _email.dispose();
     super.dispose();
   }
 
-  Future<void> _openLast() async {
-    final id = await OrganisationStore.last(widget.userId);
-    if (id != null && mounted && _orgId.text.isEmpty) {
-      _orgId.text = id;
-      await _run(() => _open(id));
-    }
+  /// Charge « mes organisations » et ouvre la dernière utilisée, sinon la
+  /// première. [select] : organisation à ouvrir (celle qu'on vient de créer).
+  Future<void> _loadOrganisations({String? select}) async {
+    final orgs = await widget.api.getMyOrganisations();
+    if (!mounted) return;
+    setState(() { _orgs = orgs; _orgsLoaded = true; });
+    if (orgs.isEmpty) return;
+    final ids = orgs.map((o) => o['id'] as String).toList();
+    final last = await OrganisationStore.last(widget.userId);
+    await _open(select ?? (ids.contains(last) ? last! : ids.first));
   }
 
   /// Lance une action : une seule à la fois, erreur affichée en haut.
@@ -91,15 +91,6 @@ class _MembersScreenState extends State<MembersScreen> {
     if (mounted) setState(() { _org = org; _members = members; });
   }
 
-  void _search() {
-    final id = _orgId.text.trim();
-    if (!_uuid.hasMatch(id)) {
-      setState(() => _error = 'Cet identifiant n\'est pas valide.');
-      return;
-    }
-    setState(() { _org = null; _members = []; });
-    _run(() => _open(id));
-  }
 
   void _create() {
     final name = _orgName.text.trim();
@@ -109,9 +100,8 @@ class _MembersScreenState extends State<MembersScreen> {
     }
     _run(() async {
       final org = await widget.api.createOrganisation(name);
-      _orgId.text = org['id'] as String;
       _orgName.clear();
-      await _open(_orgId.text);
+      await _loadOrganisations(select: org['id'] as String);
     }, success: 'Organisation créée');
   }
 
@@ -149,14 +139,15 @@ class _MembersScreenState extends State<MembersScreen> {
               ErrorBanner(_error!),
               const SizedBox(height: 14),
             ],
-            _section('Ouvrir une organisation', [
-              IPTextField(
-                  controller: _orgId,
-                  label: 'Identifiant de l\'organisation',
-                  icon: Icons.business),
-              const SizedBox(height: 12),
-              SubmitButton('Ouvrir', loading: _loading, onPressed: _search),
-            ]),
+            if (_orgsLoaded)
+              _section('Mes organisations', [
+                if (_orgs.isEmpty)
+                  Text('Aucune organisation. Créez-en une ci-dessous.',
+                      style: TextStyle(
+                          fontSize: 13,
+                          color: AppTheme.textMutedColor(context))),
+                for (final o in _orgs) _orgTile(o),
+              ]),
             if (_org != null) ...[
               _section('${_org!['name']} · ${_members.length} membre(s)',
                   [for (final m in _members) _memberTile(m)]),
@@ -196,6 +187,34 @@ class _MembersScreenState extends State<MembersScreen> {
           ),
         ),
       );
+
+  Widget _orgTile(Map<String, dynamic> org) {
+    final selected = org['id'] == _org?['id'];
+    final owner = org['owner_id'] == widget.userId;
+    // Material transparent : l'effet du toucher reste visible sur la carte.
+    return Material(
+        type: MaterialType.transparency,
+        child: ListTile(
+      contentPadding: EdgeInsets.zero,
+      selected: selected,
+      leading: Icon(selected ? Icons.business : Icons.business_outlined,
+          color: AppTheme.primary),
+      title: Text(org['name'] as String,
+          style: TextStyle(
+              fontSize: 14,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: AppTheme.textColor(context))),
+      subtitle: Text(owner ? 'Propriétaire' : 'Membre',
+          style: TextStyle(
+              fontSize: 12, color: AppTheme.textMutedColor(context))),
+      trailing: selected
+          ? const Icon(Icons.check_circle, color: AppTheme.primary, size: 20)
+          : null,
+      onTap: selected || _loading
+          ? null
+          : () => _run(() => _open(org['id'] as String)),
+    ));
+  }
 
   Widget _inviteForm() => _section('Inviter un membre', [
         Form(

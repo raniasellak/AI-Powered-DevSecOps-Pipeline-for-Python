@@ -44,10 +44,16 @@ class _MyOffersScreenState extends State<MyOffersScreen> {
           backgroundColor: error ? AppTheme.accent : null,
           content: Text(message)));
 
-  /// null : aucune organisation ouverte sur ce téléphone.
+  /// Dernière organisation ouverte, sinon la première de l'utilisateur.
+  /// null : il n'appartient à aucune organisation.
   Future<_Data?> _load() async {
-    final id = await OrganisationStore.last(widget.userId);
-    if (id == null) return null;
+    var id = await OrganisationStore.last(widget.userId);
+    if (id == null) {
+      final mine = await widget.api.getMyOrganisations();
+      if (mine.isEmpty) return null;
+      id = mine.first['id'] as String;
+      await OrganisationStore.save(widget.userId, id);
+    }
     return (
       organisation: await widget.api.getOrganisation(id),
       offers: await widget.api.getOrganisationOffers(id),
