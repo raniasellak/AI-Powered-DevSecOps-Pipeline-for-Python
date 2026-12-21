@@ -508,6 +508,18 @@ def test_filtres_des_offres(client, world):
     assert [o["title"] for o in get("budget_max=500")] == ["Affiche 100% bio"]
 
 
+def test_recherche_dans_le_titre_et_la_description_sans_casse(client, world):
+    # L'offre du jeu de test : titre "Logo et charte graphique",
+    # description "Creation d'un logo et de la charte complete."
+    get = lambda q: [
+        o["title"]
+        for o in client.get("/offers", params={"q": q}, headers=world["freelance"]).json()
+    ]
+    assert get("LOGO") == ["Logo et charte graphique"]  # casse ignoree
+    assert get("complete") == ["Logo et charte graphique"]  # description
+    assert get("introuvable") == []
+
+
 @pytest.mark.parametrize("q", ["%", "_", "' OR '1'='1", "%' --"])
 def test_recherche_ne_fait_pas_d_injection(client, world, q):
     # Les caracteres speciaux sont cherches litteralement : aucune offre ne
