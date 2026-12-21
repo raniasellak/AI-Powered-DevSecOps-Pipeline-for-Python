@@ -5,7 +5,7 @@ import '../widgets/ip_widgets.dart';
 import 'job_detail_screen.dart';
 import 'login_screen.dart';
 
-/// Liste des offres publiÃ©es (GET /offers).
+/// Liste des offres publiées (GET /offers).
 class JobsScreen extends StatefulWidget {
   const JobsScreen({super.key});
   @override
@@ -112,7 +112,7 @@ class _JobsScreenState extends State<JobsScreen> {
         icon: Icons.cloud_off_outlined,
         title: 'Chargement impossible',
         subtitle: _error!,
-        actionLabel: 'RÃ©essayer',
+        actionLabel: 'Réessayer',
         onAction: _load,
       );
     }
@@ -138,7 +138,7 @@ class _JobsScreenState extends State<JobsScreen> {
               onChanged: (_) => setState(() {}),
               style: TextStyle(color: AppTheme.textColor(context), fontSize: 14),
               decoration: InputDecoration(
-                  hintText: 'Titre, compÃ©tence, catÃ©gorieâ€¦',
+                  hintText: 'Titre, compétence, catégorie…',
                   hintStyle: TextStyle(color: AppTheme.textMutedColor(context), fontSize: 13),
                   border: InputBorder.none,
                   isDense: true,
@@ -147,7 +147,7 @@ class _JobsScreenState extends State<JobsScreen> {
           ]),
         ),
       ),
-      // CatÃ©gories
+      // Catégories
       Container(
         height: 48,
         color: dark ? AppTheme.dbgWhite : AppTheme.bgWhite,
@@ -188,7 +188,7 @@ class _JobsScreenState extends State<JobsScreen> {
               ? const EmptyState(
                   icon: Icons.work_off_outlined,
                   title: 'Aucune offre',
-                  subtitle: 'Aucune offre publiÃ©e ne correspond Ã  votre recherche.')
+                  subtitle: 'Aucune offre publiée ne correspond à votre recherche.')
               : RefreshIndicator(
                   onRefresh: _load,
                   child: ListView.builder(
