@@ -181,7 +181,7 @@ def test_list_and_get_invoices_and_client_pdf_access(api, db_session):
     st_list = api.get("/v1/invoices", headers=_headers(stranger))
     assert st_list.status_code == 200
     assert st_list.json() == []
-    assert api.get(f"/v1/invoices/{inv.id}", headers=_headers(stranger)).status_code == 403
+    assert api.get(f"/v1/invoices/{inv.id}", headers=_headers(stranger)).status_code == 404  # R09 : comme une facture inexistante
 
     assert api.get(f"/v1/invoices/{inv.id}/pdf", headers=_headers(client)).status_code == 200
-    assert api.get(f"/v1/invoices/{inv.id}/pdf", headers=_headers(stranger)).status_code == 403
+    assert api.get(f"/v1/invoices/{inv.id}/pdf", headers=_headers(stranger)).status_code == 404

@@ -504,7 +504,7 @@ def test_verify_and_pdf_endpoints(db, confirmed_mission):
     ok = api.get(f"/v1/invoices/{invoice.id}/verify", headers=owner)
     assert ok.status_code == 200 and ok.json()["valid"] is True
 
-    assert api.get(f"/v1/invoices/{invoice.id}/verify", headers=headers(stranger.id)).status_code == 403
+    assert api.get(f"/v1/invoices/{invoice.id}/verify", headers=headers(stranger.id)).status_code == 404
 
     pdf = api.get(f"/v1/invoices/{invoice.id}/pdf", headers=owner)
     assert pdf.status_code == 200
@@ -556,7 +556,7 @@ def test_only_mission_freelance_or_admin_can_generate_invoice(db, api, confirmed
     stranger = _user(db, "stranger@test.com")
 
     assert api.post(url, headers=_headers(client_user.id)).status_code == 403
-    assert api.post(url, headers=_headers(stranger.id)).status_code == 403
+    assert api.post(url, headers=_headers(stranger.id)).status_code == 404
     assert db.query(Invoice).count() == 0
 
     ok = api.post(url, headers=_headers(confirmed_mission.freelance_id))
@@ -581,7 +581,7 @@ def test_proof_is_restricted_to_mission_parties(db, api, confirmed_mission, clie
     url = f"/v1/invoices/{invoice.id}/proof"
     stranger = _user(db, "stranger@test.com")
 
-    assert api.get(url, headers=_headers(stranger.id)).status_code == 403
+    assert api.get(url, headers=_headers(stranger.id)).status_code == 404
     assert api.get(url, headers=_headers(confirmed_mission.freelance_id)).status_code == 200
     assert api.get(url, headers=_headers(client_user.id)).status_code == 200
     assert api.get(f"/v1/invoices/{uuid.uuid4()}/proof",
@@ -612,3 +612,68 @@ def test_payment_not_approved_maps_to_403():
     res = asyncio.run(payment_not_approved(None, exc))
     assert res.status_code == 403
     assert json.loads(res.body) == {"detail": "Paiement non approuvé par la finance"}
+
+
+# ---------------------------------------------------------------------------
+# R09 : une facture d'une autre organisation répond comme une facture inexistante
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("method,suffix", [
+    ("get", ""),
+    ("get", "/proof"),
+    ("get", "/pdf"),
+    ("get", "/verify"),
+    ("post", "/pay-link"),
+])
+def test_other_party_gets_same_404_as_unknown_invoice(db, api, confirmed_mission, method, suffix):
+    invoice = create_invoice_for_mission(confirmed_mission.id, db)
+    anchor_to_blockchain(invoice, db)
+    stranger = _user(db, "stranger@test.com")
+
+    hidden = getattr(api, method)(f"/v1/invoices/{invoice.id}{suffix}", headers=_headers(stranger.id))
+    unknown = getattr(api, method)(f"/v1/invoices/{uuid.uuid4()}{suffix}", headers=_headers(stranger.id))
+
+    assert hidden.status_code == unknown.status_code == 404
+    assert hidden.json() == unknown.json()
+
+
+def test_generate_invoice_for_other_party_mission_is_404(db, api, confirmed_mission):
+    stranger = _user(db, "stranger@test.com")
+    hidden = api.post(f"/v1/missions/{confirmed_mission.id}/invoice", headers=_headers(stranger.id))
+    unknown = api.post(f"/v1/missions/{uuid.uuid4()}/invoice", headers=_headers(stranger.id))
+    assert hidden.status_code == unknown.status_code == 404
+    assert hidden.json() == unknown.json()
+    assert db.query(Invoice).count() == 0
+
+
+# ---------------------------------------------------------------------------
+# M11 / R15 : historique paginé (limit borné à 100)
+# ---------------------------------------------------------------------------
+
+def _paid_missions(db, freelance, client_user, n):
+    for i in range(n):
+        db.add(Mission(title=f"Payée {i}", amount=100 + i, freelance_id=freelance.id,
+                       client_id=client_user.id, status="paid",
+                       paid_at=datetime.now(UTC) - timedelta(minutes=i)))
+    db.commit()
+
+
+def test_history_is_paginated(db, api, freelance, client_user):
+    _paid_missions(db, freelance, client_user, 5)
+    h = _headers(freelance.id)
+
+    first = api.get("/v1/me/history?limit=2", headers=h).json()
+    second = api.get("/v1/me/history?limit=2&offset=2", headers=h).json()
+    everything = api.get("/v1/me/history", headers=h).json()
+
+    assert len(first) == 2 and len(second) == 2 and len(everything) == 5
+    assert [e["mission"]["id"] for e in first + second] == [e["mission"]["id"] for e in everything[:4]]
+
+
+@pytest.mark.parametrize("query", ["limit=101", "limit=0", "offset=-1"])
+def test_history_page_bounds_are_enforced(api, freelance, query):
+    assert api.get(f"/v1/me/history?{query}", headers=_headers(freelance.id)).status_code == 422
+
+
+def test_invoice_list_limit_is_bounded(api, freelance):
+    assert api.get("/v1/invoices?limit=101", headers=_headers(freelance.id)).status_code == 422
