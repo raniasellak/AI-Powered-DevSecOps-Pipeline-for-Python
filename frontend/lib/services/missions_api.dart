@@ -75,6 +75,37 @@ class MissionsApi {
   static Future<Map<String, dynamic>> getOffer(String id) async =>
       await _get('/offers/$id') as Map<String, dynamic>;
 
+  // ── Offres côté entreprise (owner / manager) ──────────────────────────────
+
+  /// Crée l'offre en brouillon. [budget] est une chaîne décimale ("5000.00"),
+  /// [deadline] une date "AAAA-MM-JJ" ou null.
+  static Future<Map<String, dynamic>> createOffer({
+    required String organisationId,
+    required String title,
+    required String description,
+    String? category,
+    required String budget,
+    required int deliveryDays,
+    String? deadline,
+  }) async =>
+      await _post('/offers', {
+        'organization_id': organisationId,
+        'title': title,
+        'description': description,
+        if (category != null && category.isNotEmpty) 'category': category,
+        'budget': budget,
+        'delivery_days': deliveryDays,
+        if (deadline != null) 'application_deadline': deadline,
+      }) as Map<String, dynamic>;
+
+  static Future<Map<String, dynamic>> publishOffer(String id) async =>
+      await _post('/offers/$id/publish') as Map<String, dynamic>;
+
+  /// Toutes les offres de l'organisation (brouillons compris), plus récentes d'abord.
+  static Future<List<Map<String, dynamic>>> organisationOffers(String orgId) async =>
+      (await _get('/organisations/$orgId/offers?limit=100') as List)
+          .cast<Map<String, dynamic>>();
+
   // ── Candidatures ─────────────────────────────────────────────────────────
 
   /// [amount] est une chaîne décimale ("1800.00") : l'API refuse les montants
@@ -89,6 +120,19 @@ class MissionsApi {
 
   static Future<List<Map<String, dynamic>>> myApplications() async =>
       (await _get('/applications/me') as List).cast<Map<String, dynamic>>();
+
+  /// Candidatures reçues sur une offre (owner / manager de l'organisation).
+  static Future<List<Map<String, dynamic>>> offerApplications(String offerId) async =>
+      (await _get('/offers/$offerId/applications?limit=100') as List)
+          .cast<Map<String, dynamic>>();
+
+  /// Retient la candidature : l'API crée la mission, attribue l'offre et
+  /// refuse les autres candidatures en attente. Renvoie la mission.
+  static Future<Map<String, dynamic>> acceptApplication(String id) async =>
+      await _post('/applications/$id/accept') as Map<String, dynamic>;
+
+  static Future<Map<String, dynamic>> rejectApplication(String id) async =>
+      await _post('/applications/$id/reject') as Map<String, dynamic>;
 
   // ── Missions ──────────────────────────────────────────────────────────────
 
@@ -112,6 +156,7 @@ const Map<String, String> statusLabels = {
   'published': 'Publiée',
   'assigned': 'Attribuée',
   'cancelled': 'Annulée',
+  'expired': 'Expirée',
   // candidatures
   'pending': 'En attente',
   'accepted': 'Retenue',
