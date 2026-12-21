@@ -6,6 +6,9 @@ Regles de securite appliquees partout :
 - separation des roles : owner/manager recrutent et confirment, finance
   approuve le paiement, et jamais la meme personne pour les deux ;
 - le montant d'une mission est fige a l'acceptation, aucune route ne le modifie.
+- chaque transition engageante (mission creee, candidature refusee, livraison,
+  confirmation, approbation du paiement) est ecrite dans le journal d'audit
+  chaine de P3, dans la meme transaction (M06).
 """
 
 import uuid
@@ -20,6 +23,7 @@ from sqlalchemy.orm import Session
 from ..auth.deps import get_current_user, require_roles
 from ..auth.models import User
 from ..database import get_db
+from ..invoices.service import append_audit_entry
 from ..organisations.deps import (
     FINANCE,
     RECRUITER_ROLES,
@@ -54,6 +58,18 @@ class Page:
 
     def apply(self, query: Select) -> Select:
         return query.limit(self.limit).offset(self.offset)
+
+
+def _audit(
+    db: Session, user: User, action: str, resource: str, resource_id: uuid.UUID,
+    detail: str | None = None,
+) -> None:
+    """Trace une transition engageante dans le journal d'audit chaine (M06).
+
+    Pas de commit ici : la transition et sa trace sont enregistrees dans la
+    meme transaction, ou pas du tout.
+    """
+    append_audit_entry(user.id, action, resource, str(resource_id), db, detail)
 
 
 def _now() -> datetime:
@@ -370,6 +386,7 @@ def accept_application(
         offer_id=offer.id,
         application_id=application.id,
     )
+    mission.id = uuid.uuid4()  # connu avant le commit, pour la trace d'audit
     db.add(mission)
 
     application.status = models.APP_ACCEPTED
@@ -384,6 +401,10 @@ def accept_application(
         other.status = models.APP_REJECTED
 
     try:
+        _audit(
+            db, user, "mission.created", "mission", mission.id,
+            f"application={application.id};amount={mission.amount}",
+        )
         db.commit()
     except IntegrityError:
         # offer_id unique sur missions : deux acceptations simultanees -> une seule
@@ -407,6 +428,7 @@ def reject_application(
     if application.status != models.APP_PENDING:
         raise _conflict("Candidature deja traitee.")
     application.status = models.APP_REJECTED
+    _audit(db, user, "application.rejected", "application", application.id)
     db.commit()
     db.refresh(application)
     return application
@@ -465,6 +487,7 @@ def deliver_mission(
         raise _conflict("Mission deja livree.")
     mission.status = models.MISSION_DELIVERED
     mission.delivered_at = _now()
+    _audit(db, user, "mission.delivered", "mission", mission.id)
     db.commit()
     db.refresh(mission)
     return mission
@@ -489,6 +512,7 @@ def confirm_mission(
     mission.status = models.MISSION_CONFIRMED
     mission.confirmed_by_id = user.id
     mission.confirmed_at = _now()
+    _audit(db, user, "mission.confirmed", "mission", mission.id)
     db.commit()
     db.refresh(mission)
     return mission
@@ -522,6 +546,10 @@ def approve_payment(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Acces refuse.")
     mission.payment_approved_by_id = user.id
     mission.payment_approved_at = _now()
+    _audit(
+        db, user, "mission.payment_approved", "mission", mission.id,
+        f"amount={mission.amount}",
+    )
     db.commit()
     db.refresh(mission)
     return mission
