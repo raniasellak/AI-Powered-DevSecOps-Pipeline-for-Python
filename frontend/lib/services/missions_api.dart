@@ -69,8 +69,29 @@ class MissionsApi {
 
   // ── Offres ────────────────────────────────────────────────────────────────
 
-  static Future<List<Map<String, dynamic>>> listOffers() async =>
-      (await _get('/offers') as List).cast<Map<String, dynamic>>();
+  /// Offres publiées et non expirées. Les filtres sont appliqués par l'API :
+  /// [q] cherche dans le titre et la description (sans tenir compte de la
+  /// casse), [budgetMin] / [budgetMax] sont des montants décimaux ("1500").
+  /// Pagination : [limit] entre 1 et 100, [offset] ≤ 10 000.
+  static Future<List<Map<String, dynamic>>> listOffers({
+    String? q,
+    String? category,
+    String? budgetMin,
+    String? budgetMax,
+    int limit = 50,
+    int offset = 0,
+  }) async {
+    final params = <String, String>{
+      if (q != null && q.isNotEmpty) 'q': q,
+      if (category != null && category.isNotEmpty) 'category': category,
+      if (budgetMin != null && budgetMin.isNotEmpty) 'budget_min': budgetMin,
+      if (budgetMax != null && budgetMax.isNotEmpty) 'budget_max': budgetMax,
+      'limit': '$limit',
+      'offset': '$offset',
+    };
+    final query = Uri(queryParameters: params).query;
+    return (await _get('/offers?$query') as List).cast<Map<String, dynamic>>();
+  }
 
   static Future<Map<String, dynamic>> getOffer(String id) async =>
       await _get('/offers/$id') as Map<String, dynamic>;

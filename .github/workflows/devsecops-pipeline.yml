@@ -7,7 +7,7 @@
 #  2. Bandit SAST
 #  3. Semgrep SAST
 #  4. pip-audit (CVE dépendances)
-#  5. LLM Analyzer (GPT-4o-mini ou fallback local)
+#  5. LLM Analyzer (Groq llama-3.1-8b-instant, OpenAI gpt-4o-mini ou fallback local)
 #  6. Résumé artifacts
 # ============================================================
 
@@ -78,7 +78,7 @@ jobs:
             -x backend/tests/ || true
           echo "✅ Bandit terminé"
           # Afficher un résumé lisible
-          bandit -r backend/ -f text --severity-level medium || true
+          bandit -r backend/ -f txt --severity-level medium || true
 
       # ── Semgrep SAST ───────────────────────────────────────────────────────
       - name: "Semgrep — Analyse statique avancée"
@@ -103,11 +103,14 @@ jobs:
         run: |
           python -m devsecops.llm_analyzer.analyzer \
             --reports-dir reports/ \
-            --output reports/llm_analysis.json \
-            --model gpt-4o-mini
+            --output reports/llm_analysis.json
         env:
           JWT_SECRET_KEY: "cle-de-test-ci"
           DATABASE_URL: "sqlite:///./test_ci.db"
+          # Groq prioritaire si GROQ_API_KEY est défini, sinon OpenAI, sinon local.
+          # Pas de --model : le modèle par défaut dépend du fournisseur.
+          # Variable du dépôt (Settings > Variables) : modèle à utiliser ; vide = défaut.
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
