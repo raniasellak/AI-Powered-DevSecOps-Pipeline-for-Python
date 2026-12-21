@@ -30,8 +30,23 @@ Format : fiche de preuve du cahier des charges (§14). Complète `12-fiches-de-p
 
 Le contrôle de sécurité proprement dit (MobSF) coûte environ 1 min 10 s ; l'essentiel du temps est le build de l'APK, qui serait de toute façon nécessaire pour livrer l'application.
 
+## Alerte CBC et exception documentée
+
+Le contrôle a bloqué pour la première fois à l'exécution **#16** (PR #30, ajout de `flutter_secure_storage` 9.x pour stocker les jetons). La même alerte high est apparue sur `mobile/` quand la dépendance y a été ajoutée (commit `1254bf6`). Les exécutions #12 à #15 n'avaient aucune alerte high.
+
+| | |
+|---|---|
+| Alerte | *The App uses the encryption mode CBC with PKCS5/PKCS7 padding* (règle `cbc_padding_oracle`, niveau high) |
+| Origine | `flutter_secure_storage` 9.x chiffre les valeurs en AES-CBC/PKCS7 sur Android |
+| Correctif | passage à `flutter_secure_storage` 10 dans les deux apps : chiffrement par défaut en **AES-GCM**, clé protégée par RSA-OAEP dans l'Android Keystore, migration automatique des données écrites par la version 9 |
+| Alerte restante | toujours signalée après la mise à jour (exécution #26) : la version 10 garde l'ancien chiffrement CBC comme option et pour la migration. MobSF analyse le code de l'APK et ne voit pas quel chiffrement est réellement utilisé |
+| Décision | exception limitée à cette seule alerte : variable `MOBSF_ACCEPTED_HIGH` dans `mobile-security.yml` (début exact du titre). L'app n'appelle que le constructeur par défaut `FlutterSecureStorage()`, donc AES-GCM |
+| Garde-fous | l'alerte acceptée reste affichée à chaque exécution (annotation « MobSF high (acceptée) » et résumé du job) ; toute autre alerte high bloque ; une valeur vide supprime l'exception |
+| Vérification | étape du contrôle rejouée sur 4 rapports de test : CBC seule → passe ; CBC + autre alerte high → bloque ; aucune alerte → passe ; exception vide + CBC → bloque |
+| À revoir | si `flutter_secure_storage` retire le chiffrement CBC, ou si l'app configure un autre chiffrement que celui par défaut |
+
 ## Limites
 
-- Le mode bloquant n'a pas encore arrêté de PR : les deux alertes ont été corrigées dans la PR même qui l'active. Le blocage repose sur `exit 1` dans l'étape *MobSF - Quality gate*, le même mécanisme que les autres contrôles déjà démontrés (`07` à `11`).
+- Le blocage repose sur `exit 1` dans l'étape *MobSF - Quality gate*, le même mécanisme que les autres contrôles déjà démontrés (`07` à `11`). Il a mis la PR #30 en échec (exécution #16) ; la PR a été fusionnée malgré ce contrôle rouge, ce qui a rendu `main` rouge jusqu'à ce correctif (voir la section précédente). La protection de branche qui imposerait les contrôles verts avant fusion relève des réglages du dépôt.
 - Seules les alertes **high** bloquent. Les alertes de niveau warning restent visibles dans le rapport JSON et sont à traiter au cas par cas.
 - L'analyse est **statique** : pas d'analyse dynamique (application exécutée sur un émulateur), hors du périmètre du projet.
