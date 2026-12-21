@@ -179,8 +179,9 @@ def invite_member(
     Seul l'owner peut effectuer cette opération.
     """
     import secrets as _secrets
-    from ..auth.security import hash_password
+
     from ..auth.email import send_invitation_email
+    from ..auth.security import hash_password
 
     org = _get_org_or_404(org_id, db)
     _require_membership(org, user, db, allowed_roles=["owner"])

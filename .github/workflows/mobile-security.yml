@@ -27,6 +27,13 @@ env:
   # Quality gate bloquant : la CI échoue dès qu'une alerte "high" est trouvée.
   # Repasser à "false" (mode rapport) seulement le temps de corriger, avec un ticket.
   MOBSF_BLOCKING: "true"
+  # Seule alerte high acceptée (début exact du titre MobSF, règle cbc_padding_oracle).
+  # Origine : flutter_secure_storage (>= 10) chiffre par défaut en AES-GCM, mais garde
+  # son ancien chiffrement AES-CBC comme option et pour migrer les données écrites
+  # par la version 9. L'app n'utilise que le constructeur par défaut (GCM).
+  # L'alerte reste affichée à chaque run ; toute autre alerte high bloque.
+  # Fiche : docs/evidence/p2/15-fiche-mobsf-r18.md. Valeur vide = aucune exception.
+  MOBSF_ACCEPTED_HIGH: "The App uses the encryption mode CBC with PKCS5/PKCS7 padding."
   # Android 10 (API 29) : en dessous, MobSF signale une version d'Android non corrigée
   # (high sous l'API 26, warning de 26 à 28).
   ANDROID_MIN_SDK: "29"
@@ -155,14 +162,23 @@ jobs:
         run: |
           set -euo pipefail
           score=$(jq -er .security_score reports/mobsf-scorecard.json)
-          high=$(jq -er '.high | length' reports/mobsf-scorecard.json)
+          # Une alerte est acceptée si son titre commence par MOBSF_ACCEPTED_HIGH
+          # (jamais si la variable est vide).
+          accepted='($ok != "" and (.title | startswith($ok)))'
+          total=$(jq -er '.high | length' reports/mobsf-scorecard.json)
+          high=$(jq -er --arg ok "$MOBSF_ACCEPTED_HIGH" \
+            "[.high[] | select($accepted | not)] | length" reports/mobsf-scorecard.json)
           {
             echo "### MobSF (${{ matrix.app }}/)"
-            echo "Score de sécurité : $score/100 - alertes high : $high"
-            jq -r '.high[] | "- \(.title)"' reports/mobsf-scorecard.json
+            echo "Score de sécurité : $score/100 - alertes high : $total (bloquantes : $high)"
+            jq -r --arg ok "$MOBSF_ACCEPTED_HIGH" \
+              ".high[] | \"- \\(.title)\" + (if $accepted then \" (acceptée, voir MOBSF_ACCEPTED_HIGH)\" else \"\" end)" \
+              reports/mobsf-scorecard.json
           } >> "$GITHUB_STEP_SUMMARY"
           # Une annotation par alerte : visible sur la PR sans ouvrir les logs.
-          jq -r '.high[] | "::warning title=MobSF high::\(.title)"' reports/mobsf-scorecard.json
+          jq -r --arg ok "$MOBSF_ACCEPTED_HIGH" \
+            ".high[] | \"::warning title=MobSF high\" + (if $accepted then \" (acceptée)\" else \"\" end) + \"::\\(.title)\"" \
+            reports/mobsf-scorecard.json
           if [ "$high" -gt 0 ]; then
             if [ "$MOBSF_BLOCKING" = true ]; then
               echo "::error::MobSF : $high alerte(s) high."

@@ -7,7 +7,10 @@ from sqlalchemy.pool import StaticPool
 from backend.app.auth.models import Organisation, OrganisationMember, User
 from backend.app.auth.security import create_access_token, hash_password
 from backend.app.database import Base, get_db
-from backend.app.invoices.service import anchor_to_blockchain, create_invoice_for_mission
+from backend.app.invoices.service import (
+    anchor_to_blockchain,
+    create_invoice_for_mission,
+)
 from backend.app.main import app
 from backend.app.missions.models import MISSION_CONFIRMED, Mission
 
