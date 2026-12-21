@@ -185,6 +185,7 @@ def analyze(
         # Groq : API compatible OpenAI, endpoint et modele llama-3.x dedies.
         base_url = os.environ.get("LLM_BASE_URL", "https://api.groq.com/openai/v1")
         resolved_model = model or "llama-3.1-8b-instant"
+        print(f"[LLM Analyzer] Groq - modele {resolved_model}.", file=sys.stderr)
         result = _call_openai(findings, model=resolved_model, api_key=groq_key, base_url=base_url)
         provider = "groq"
     elif openai_key:
@@ -202,6 +203,7 @@ def analyze(
         "reports_dir": str(reports_dir),
         "total_findings": len(findings),
         "model": resolved_model if provider != "local-fallback" else "local-fallback",
+        "provider": provider,
     }
 
     if output_path:
