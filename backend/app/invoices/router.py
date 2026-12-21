@@ -2,11 +2,10 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import Response
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..auth.deps import get_current_user
-from sqlalchemy import or_, select
-
 from ..auth.models import OrganisationMember, User
 from ..database import get_db
 from ..missions.models import Mission
