@@ -128,7 +128,7 @@ Référence : *Rapport de gestion des risques* v1.0, §5.
 |---|---|---|---|
 | R02 — Modification du montant ou du bénéficiaire | Élevé (12) | M02, M03 | Montant figé à l'acceptation, non modifiable par l'API |
 | R07 — Exposition de données sensibles | Élevé (12) | M08 | Schémas de réponse explicites, pas d'e-mail exposé |
-| R09 — Fuite entre organisations (IDOR/BOLA) | Élevé (12) | M07, M08 | 404 uniforme, 9 tests IDOR en CI |
+| R09 — Fuite entre organisations (IDOR/BOLA) | Élevé (12) | M07, M08 | 404 uniforme, 11 tests d'isolation en CI (9 pour M07, 2 de plus pour M08) |
 | R10 — Paiement frauduleux par un seul employé | Moyen (8) | M09, M12 | Séparation recruteur / finance, y compris par le module factures (M12) |
 | R11 — Falsification de l'historique ou de la preuve | Moyen (6) | M06 | Transitions dans le journal d'audit chaîné, falsification détectée |
 | R12 — Faux profils, offres et avis | Moyen (6) | M04, M10 | Avis seulement après paiement, une fois ; une entreprise ne postule pas |
