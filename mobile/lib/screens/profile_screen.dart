@@ -6,6 +6,7 @@ import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../widgets/ip_widgets.dart';
+import 'edit_profile_screen.dart';
 import 'history_screen.dart';
 import 'invoices_screen.dart';
 import 'members_screen.dart';
@@ -56,6 +57,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (mounted) _load(); // le compte a pu changer (MFA, e-mail vérifié)
   }
 
+  Future<void> _edit(Map<String, dynamic> user) async {
+    final updated = await Navigator.push<Map<String, dynamic>>(
+        context,
+        MaterialPageRoute(
+            builder: (_) => EditProfileScreen(api: widget.api, user: user)));
+    if (updated != null && mounted) setState(() => _user = updated);
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = _user;
@@ -83,6 +92,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const Center(child: CircularProgressIndicator())
                   else ...[
                     ..._account(user),
+                    const SizedBox(height: 12),
+                    _publicProfile(user),
                     const SizedBox(height: 24),
                     ..._menu(user),
                   ],
@@ -97,6 +108,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget _header(Map<String, dynamic>? user) {
     final email = user?['email'] as String? ?? '';
+    final name = (user?['display_name'] as String?) ?? '';
+    final title = name.isEmpty ? email : name;
     return Container(
       decoration: const BoxDecoration(gradient: AppTheme.darkBgGradient),
       child: SafeArea(
@@ -124,19 +137,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 shape: BoxShape.circle,
                 boxShadow: AppTheme.shadowPrimary,
               ),
-              child: Text(email.isEmpty ? '' : email[0].toUpperCase(),
+              child: Text(title.isEmpty ? '' : title[0].toUpperCase(),
                   style: const TextStyle(
                       fontSize: 32,
                       fontWeight: FontWeight.w800,
                       color: Colors.white)),
             ),
             const SizedBox(height: 14),
-            Text(email,
+            Text(title,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
                     color: Colors.white)),
+            if (name.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(email,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 13, color: Colors.white70)),
+            ],
           ]),
         ),
       ),
@@ -184,6 +203,80 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const Color(0xFF3B82F6))),
       ]),
     ];
+  }
+
+  /// Profil public : bio, ville, tarif et compétences, avec « Modifier ».
+  Widget _publicProfile(Map<String, dynamic> user) {
+    String text(String key) => (user[key] as String? ?? '').trim();
+    final skills = text('skills')
+        .split(',')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    final details = [
+      if (text('location').isNotEmpty) (Icons.location_on_outlined, text('location')),
+      if (text('hourly_rate').isNotEmpty) (Icons.payments_outlined, text('hourly_rate')),
+    ];
+    final muted = AppTheme.textMutedColor(context);
+    final empty = text('bio').isEmpty && details.isEmpty && skills.isEmpty;
+    return IPCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Expanded(
+              child: Text('Profil public',
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textColor(context))),
+            ),
+            TextButton.icon(
+              onPressed: () => _edit(user),
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              label: const Text('Modifier'),
+            ),
+          ]),
+          if (empty)
+            Text('Ajoutez une bio, votre ville, vos compétences et votre tarif.',
+                style: TextStyle(fontSize: 13, color: muted)),
+          if (text('bio').isNotEmpty)
+            Text(text('bio'),
+                style: TextStyle(
+                    fontSize: 13, color: AppTheme.textColor(context))),
+          for (final (icon, value) in details) ...[
+            const SizedBox(height: 6),
+            Row(children: [
+              Icon(icon, size: 16, color: AppTheme.primary),
+              const SizedBox(width: 6),
+              Expanded(
+                  child: Text(value,
+                      style: TextStyle(fontSize: 13, color: muted))),
+            ]),
+          ],
+          if (skills.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final skill in skills)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(skill,
+                      style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.primary)),
+                ),
+            ]),
+          ],
+        ],
+      ),
+    );
   }
 
   Widget _info(String label, String value, IconData icon, Color color) =>

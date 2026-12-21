@@ -121,6 +121,12 @@ class ApiService {
       request('POST', '/auth/reset-password',
           auth: false, body: {'token': token, 'new_password': password});
 
+  /// Modifie le profil public ; une valeur null efface le champ.
+  Future<Map<String, dynamic>> updateProfile(
+          Map<String, String?> profile) async =>
+      await request('PATCH', '/auth/me', body: profile)
+          as Map<String, dynamic>;
+
   Future<void> resendVerification() =>
       request('POST', '/auth/resend-verification');
 
