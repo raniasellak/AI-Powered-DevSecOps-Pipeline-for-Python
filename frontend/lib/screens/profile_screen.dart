@@ -13,6 +13,7 @@ import 'jobs_screen.dart';
 import 'my_applications_screen.dart';
 import 'missions_screen.dart';
 import 'create_organisation_screen.dart';
+import 'company_offers_screen.dart';
 import 'edit_profile_screen.dart';
 import 'freelancers_screen.dart';
 import 'categories_screen.dart';
@@ -570,10 +571,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 10),
                 _actionBtn(surf, bdr, txt, mut,
                   icon: Icons.post_add,
-                  label: 'Publier une offre',
-                  subtitle: 'Recruter un freelance pour votre mission',
+                  label: 'Offres et candidatures',
+                  subtitle: 'Publier une offre, retenir un freelance',
                   colors: [AppTheme.secondary, const Color(0xFFFF8C42)],
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const JobsScreen())),
+                  onTap: () async {
+                    // Les offres appartiennent à l'organisation : il faut d'abord la créer.
+                    if (_orgId != null) {
+                      await Navigator.push(context,
+                          MaterialPageRoute(builder: (_) => CompanyOffersScreen(orgId: _orgId!)));
+                    } else {
+                      await Navigator.push(context,
+                          MaterialPageRoute(builder: (_) => const CreateOrganisationScreen()));
+                      _load();
+                    }
+                  },
                 ),
                 const SizedBox(height: 10),
               ],
