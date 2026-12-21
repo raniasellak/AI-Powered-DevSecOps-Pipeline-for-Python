@@ -69,7 +69,7 @@ class _MembersScreenState extends State<MembersScreen> {
       await _loadOrg();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: const Text('âœ… Membre invitÃ©'),
+          content: const Text('✅ Membre invité'),
           backgroundColor: AppTheme.secondary,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -104,7 +104,7 @@ class _MembersScreenState extends State<MembersScreen> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold,
                     color: AppTheme.text)),
             const SizedBox(height: 8),
-            Text('Cette action est irrÃ©versible.',
+            Text('Cette action est irréversible.',
                 style: TextStyle(color: AppTheme.textMuted)),
             const SizedBox(height: 24),
             Row(children: [
@@ -193,7 +193,7 @@ class _MembersScreenState extends State<MembersScreen> {
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     children: [
-                      // â”€â”€ Chercher org â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                      // ── Chercher org ────────────────────────────
                       IPCard(
                         padding: const EdgeInsets.all(16),
                         borderRadius: 16,
@@ -261,7 +261,7 @@ class _MembersScreenState extends State<MembersScreen> {
 
                       if (_orgLoaded && _org != null) ...[
                         const SizedBox(height: 14),
-                        // â”€â”€ Org info â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                        // ── Org info ───────────────────────────────
                         Container(
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
@@ -292,7 +292,7 @@ class _MembersScreenState extends State<MembersScreen> {
                         ),
 
                         const SizedBox(height: 14),
-                        // â”€â”€ Liste membres â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                        // ── Liste membres ──────────────────────────
                         IPCard(
                           padding: const EdgeInsets.all(16),
                           borderRadius: 16,
@@ -329,7 +329,7 @@ class _MembersScreenState extends State<MembersScreen> {
                         ),
 
                         const SizedBox(height: 14),
-                        // â”€â”€ Inviter â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                        // ── Inviter ────────────────────────────────
                         IPCard(
                           padding: const EdgeInsets.all(16),
                           borderRadius: 16,
@@ -361,7 +361,7 @@ class _MembersScreenState extends State<MembersScreen> {
                                   },
                                 ),
                                 const SizedBox(height: 12),
-                                // RÃ´le chips
+                                // Rôle chips
                                 Row(children: [
                                   _inviteRoleChip('manager', 'Manager'),
                                   const SizedBox(width: 10),

@@ -168,7 +168,14 @@ def list_published_offers(
         ),
     )
     if q:
-        query = query.where(models.Offer.title.contains(q, autoescape=True))
+        # Titre ou description, sans tenir compte de la casse (ILIKE sur
+        # PostgreSQL) ; autoescape : % et _ sont cherches litteralement.
+        query = query.where(
+            or_(
+                models.Offer.title.icontains(q, autoescape=True),
+                models.Offer.description.icontains(q, autoescape=True),
+            )
+        )
     if category:
         query = query.where(models.Offer.category == category)
     if budget_min is not None:
