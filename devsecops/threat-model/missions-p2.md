@@ -41,13 +41,13 @@ Chaque transition est vérifiée côté serveur : une transition hors ordre renv
 | M03 | Mass assignment : injecter `status`, `organization_id`, `freelance_id`… | Tampering | High | ✅ Mitigé |
 | M04 | Sauter une étape du cycle de vie (confirmer avant livraison, avis avant paiement…) | Tampering | High | ✅ Mitigé |
 | M05 | Requêtes concurrentes : deux missions pour une offre, candidatures en double | Tampering | Medium | ✅ Mitigé |
-| M06 | Nier avoir confirmé une mission ou approuvé un paiement | Repudiation | Medium | ⚠️ Partiel |
+| M06 | Nier avoir confirmé une mission ou approuvé un paiement | Repudiation | Medium | ✅ Mitigé |
 | M07 | IDOR entre organisations : lire ou modifier les données d'une autre entreprise | Information disclosure | Critical | ✅ Mitigé |
 | M08 | Fuite intra-plateforme : brouillons, candidatures ou missions d'autrui | Information disclosure | High | ✅ Mitigé |
 | M09 | Un recruteur approuve lui-même le paiement (séparation des rôles) | Elevation of privilege | Critical | ✅ Mitigé |
 | M10 | S'attribuer un rôle : devenir `owner`, entreprise qui postule | Elevation of privilege | High | ✅ Mitigé |
 | M11 | Listes sans pagination (`/offers`, `/missions`, `/applications/me`…) | Denial of service | Medium | ✅ Mitigé |
-| M12 | Mission passée à `paid` sans approbation finance, via le module factures | Elevation of privilege | High | 🔴 Ouvert (P3 / P4) |
+| M12 | Mission passée à `paid` sans approbation finance, via le module factures | Elevation of privilege | High | ✅ Mitigé (P3) |
 
 ---
 
@@ -80,12 +80,11 @@ Chaque menace mitigée est couverte par un test qui échoue si le contrôle disp
 - **Contrôle** : contraintes d'unicité en base, qui tiennent même sous concurrence : `missions.offer_id UNIQUE`, `missions.application_id UNIQUE`, `applications (offer_id, freelance_id) UNIQUE`. L'`IntegrityError` est convertie en **409**. L'acceptation rejette les autres candidatures.
 - **Tests** : `test_une_seule_mission_par_offre`, `test_candidature_en_double_refusee`, `test_accepter_rejette_les_autres_candidatures`
 
-### M06 — Répudiation (Repudiation) — ⚠️ partiel
+### M06 — Répudiation (Repudiation) — ✅ mitigé
 - **Scénario** : en cas de litige, un recruteur nie avoir confirmé la livraison, ou un membre finance nie avoir approuvé le paiement.
-- **Contrôle actuel** : la mission enregistre `created_by_id` (offre), `delivered_at`, `confirmed_by_id` + `confirmed_at`, `payment_approved_by_id` + `payment_approved_at`. Chaque action engageante a donc un auteur et une date.
-- **Test** : `test_finance_approuve_le_paiement` (vérifie aussi `payment_approved_at`)
-- **Manque** : ces colonnes restent modifiables par quiconque a accès à la base : aucun journal en ajout seul.
-- **Action** : écrire chaque transition dans le journal d'audit chaîné de P3 (`append_audit_entry`) une fois le module factures sur `main`.
+- **Contrôle** : la mission enregistre `created_by_id` (offre), `delivered_at`, `confirmed_by_id` + `confirmed_at`, `payment_approved_by_id` + `payment_approved_at`. En plus, chaque transition engageante est écrite dans le **journal d'audit chaîné** de P3 (`append_audit_entry`) : `mission.created` (avec la candidature et le montant), `application.rejected`, `mission.delivered`, `mission.confirmed`, `mission.payment_approved` (avec le montant). L'auteur vient du JWT. La trace est écrite dans la même transaction que la transition : pas de transition sans trace, pas de trace sans transition. Le journal est en ajout seul ; une ligne modifiée, supprimée ou insérée en base casse la chaîne de hash (`verify_audit_chain`).
+- **Tests** : `test_cycle_de_vie_trace_dans_le_journal_d_audit` (4 lignes, bon auteur pour chacune, chaîne valide), `test_refus_de_candidature_trace`, `test_action_refusee_ne_laisse_aucune_trace` (403, 404 et 409 n'écrivent rien), `test_finance_approuve_le_paiement`. La détection d'une falsification est testée côté P3 (`test_audit_sql_tampering_is_detected`).
+- **Reste** : le journal est dans la même base que les données. Un administrateur de la base peut réécrire toute la chaîne ; l'ancrage externe des hash (preuve blockchain de P3) ne couvre que les factures.
 
 ### M07 — IDOR entre organisations (Information disclosure) — R09
 - **Scénario** : l'entreprise B appelle `GET /missions/{id}` ou `POST /applications/{id}/accept` avec l'identifiant d'une ressource de A.
@@ -113,10 +112,11 @@ Chaque menace mitigée est couverte par un test qui échoue si le contrôle disp
 - **Tests** : `test_pagination_hors_bornes_refusee`, `test_pagination_plafonnee_sur_les_listes_d_organisation`, `test_pagination_decoupe_la_liste_sans_doublon`, `test_recherche_ne_fait_pas_d_injection`
 - **Reste** : le rate limiting global (T07, P1) limite le nombre d'appels ; la pagination limite le coût de chacun.
 
-### M12 — Paiement sans approbation finance (Elevation of privilege) — 🔴 ouvert, P3 / P4
+### M12 — Paiement sans approbation finance (Elevation of privilege) — ✅ mitigé (P3)
 - **Scénario** : la mission passe à `paid` par le module factures (`mark_invoice_paid`, appelé par le webhook de paiement de P4) sans qu'un membre `finance` ait approuvé. Cela contourne M09.
-- **Statut** : relevé en review de la PR #17 (P3). Le module factures n'est pas encore sur `main`.
-- **Action** : `mark_invoice_paid` doit refuser une mission d'organisation dont `payment_approved_by_id` est vide, avec un test « mission facturée non approuvée → refusée ».
+- **Statut** : relevé en review de la PR #17 (P3), corrigé dans la PR #29.
+- **Contrôle** : `mark_invoice_paid` lève `PaymentNotApprovedError` si `payment_approved_by_id` est vide ; `app/main.py` la convertit en **403**. Le passage à `paid` est écrit dans le journal d'audit chaîné (`invoice.paid`).
+- **Tests** : `test_mark_invoice_paid_requires_finance_approval`, `test_payment_not_approved_maps_to_403` (`tests/test_invoices_security.py`).
 
 ---
 
@@ -129,8 +129,8 @@ Référence : *Rapport de gestion des risques* v1.0, §5.
 | R02 — Modification du montant ou du bénéficiaire | Élevé (12) | M02, M03 | Montant figé à l'acceptation, non modifiable par l'API |
 | R07 — Exposition de données sensibles | Élevé (12) | M08 | Schémas de réponse explicites, pas d'e-mail exposé |
 | R09 — Fuite entre organisations (IDOR/BOLA) | Élevé (12) | M07, M08 | 404 uniforme, 9 tests IDOR en CI |
-| R10 — Paiement frauduleux par un seul employé | Moyen (8) | M09, M12 | Séparation recruteur / finance ; M12 reste ouvert côté factures |
-| R11 — Falsification de l'historique ou de la preuve | Moyen (6) | M06 | Partiel : auteurs et dates enregistrés, journal d'audit à brancher |
+| R10 — Paiement frauduleux par un seul employé | Moyen (8) | M09, M12 | Séparation recruteur / finance, y compris par le module factures (M12) |
+| R11 — Falsification de l'historique ou de la preuve | Moyen (6) | M06 | Transitions dans le journal d'audit chaîné, falsification détectée |
 | R12 — Faux profils, offres et avis | Moyen (6) | M04, M10 | Avis seulement après paiement, une fois ; une entreprise ne postule pas |
 | R15 — Abus et déni de service de l'API | Élevé (9) | M11 | Pagination plafonnée sur les 5 listes (422 au-delà) |
 
@@ -140,7 +140,4 @@ Les autres risques portés par P2 (R08 secrets, R13 dépendances, R16 code gén�
 
 ## Actions ouvertes
 
-| Menace | Action | Porteur |
-|---|---|---|
-| M06 | Transitions dans le journal d'audit chaîné | P2, avec P3 |
-| M12 | Vérifier l'approbation finance dans `mark_invoice_paid` | P3, avec P4 |
+Aucune sur les 12 menaces du module. Limite restante : voir « Reste » de M06.

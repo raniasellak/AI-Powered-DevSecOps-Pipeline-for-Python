@@ -5,6 +5,8 @@
 - Separation des roles : un recruteur ne peut pas approuver un paiement.
 - Integrite : montant fige, une seule mission par offre, avis apres paiement.
 - Abus (R15) : listes paginees et plafonnees ; filtres sans SQL concatene.
+- Non-repudiation (M06) : chaque transition est tracee dans le journal
+  d'audit chaine, avec son auteur ; une action refusee ne laisse aucune trace.
 """
 
 import uuid
@@ -13,6 +15,8 @@ from datetime import date, timedelta
 import pytest
 
 from backend.app.database import SessionLocal
+from backend.app.invoices.models import AuditLog
+from backend.app.invoices.service import verify_audit_chain
 from backend.app.missions.models import Mission, Offer
 
 from .conftest import PASSWORD
@@ -548,3 +552,77 @@ def test_publication_refusee_si_date_limite_passee(client, world):
     offer_id = r.json()["id"]
     r = client.post(f"/offers/{offer_id}/publish", headers=world["a_manager"])
     assert r.status_code == 409
+
+
+# --- Journal d'audit chaine (M06, R11) --------------------------------------
+
+
+def _user_id(client, headers):
+    return client.get("/auth/me", headers=headers).json()["id"]
+
+
+def _audit_trail(resource_id):
+    """(action, auteur, detail) des lignes d'une ressource, dans l'ordre."""
+    with SessionLocal() as db:
+        rows = (
+            db.query(AuditLog)
+            .filter(AuditLog.resource_id == str(resource_id))
+            .order_by(AuditLog.seq)
+            .all()
+        )
+        return [(r.action, str(r.actor_id), r.detail) for r in rows]
+
+
+def _audit_count():
+    with SessionLocal() as db:
+        return db.query(AuditLog).count()
+
+
+def test_cycle_de_vie_trace_dans_le_journal_d_audit(client, world, mission):
+    _confirmed(client, world, mission)
+    r = client.post(
+        f"/missions/{mission['id']}/approve-payment", headers=world["a_finance"]
+    )
+    assert r.status_code == 200, r.text
+
+    manager = _user_id(client, world["a_manager"])
+    assert _audit_trail(mission["id"]) == [
+        (
+            "mission.created",
+            manager,
+            f"application={world['application']};amount=1800.00",
+        ),
+        ("mission.delivered", _user_id(client, world["freelance"]), None),
+        ("mission.confirmed", manager, None),
+        (
+            "mission.payment_approved",
+            _user_id(client, world["a_finance"]),
+            "amount=1800.00",
+        ),
+    ]
+    # Chaine intacte : une ligne modifiee ou supprimee en base serait detectee
+    with SessionLocal() as db:
+        assert verify_audit_chain(db)["valid"] is True
+
+
+def test_refus_de_candidature_trace(client, world):
+    application = _apply(client, world).json()
+    r = client.post(
+        f"/applications/{application['id']}/reject", headers=world["a_manager"]
+    )
+    assert r.status_code == 200, r.text
+    assert _audit_trail(application["id"]) == [
+        ("application.rejected", _user_id(client, world["a_manager"]), None)
+    ]
+
+
+def test_action_refusee_ne_laisse_aucune_trace(client, world, mission):
+    before = _audit_count()
+    url = f"/missions/{mission['id']}"
+    # 403 : un recruteur n'approuve pas ; 404 : autre organisation ou autre
+    # freelance ; 409 : confirmation avant livraison
+    assert client.post(f"{url}/approve-payment", headers=world["a_manager"]).status_code == 403
+    assert client.post(f"{url}/confirm", headers=world["b_owner"]).status_code == 404
+    assert client.post(f"{url}/confirm", headers=world["a_manager"]).status_code == 409
+    assert client.post(f"{url}/deliver", headers=world["other_freelance"]).status_code == 404
+    assert _audit_count() == before
