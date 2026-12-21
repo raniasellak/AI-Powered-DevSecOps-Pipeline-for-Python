@@ -2,7 +2,8 @@
 
 - seul un message dont PayPal confirme la signature est traite
 - un message trop vieux ou deja recu est ignore (anti-rejeu)
-- la mission ne passe a "paid" que si le montant encaisse est le bon
+- la mission ne passe a "paid" que si le montant encaisse est le bon, et
+  c'est mark_invoice_paid (P3) qui le fait : audit + preuve blockchain
 """
 
 import json
@@ -16,6 +17,8 @@ import pytest
 from backend.app.auth.models import Organisation, User
 from backend.app.config import settings
 from backend.app.database import SessionLocal
+from backend.app.invoices.models import AuditLog, BlockchainProof, Invoice
+from backend.app.invoices.service import create_invoice_for_mission
 from backend.app.missions import models as mission_models
 from backend.app.payments import paypal_client
 from backend.app.payments.models import (
@@ -61,7 +64,7 @@ def paypal(monkeypatch):
 
 @pytest.fixture
 def payment(client):
-    """Mission confirmee de 1800.00 avec un paiement PayPal en attente."""
+    """Mission facturee de 1800.00 avec un paiement PayPal en attente."""
     with SessionLocal() as db:
         users = [
             User(email=f"{n}@a.com", password_hash="non-utilise", role="entreprise")
@@ -84,7 +87,8 @@ def payment(client):
             payment_approved_by_id=finance.id,
         )
         db.add(mission)
-        db.flush()
+        db.commit()
+        create_invoice_for_mission(mission.id, db)
         db.add(
             Payment(
                 mission_id=mission.id,
@@ -151,7 +155,7 @@ def test_payeur_valide_le_serveur_encaisse(client, payment, paypal):
     mission, pay = _state(payment)
     # Encaissement demande, mais "paid" seulement a la confirmation
     assert pay.status == PAYMENT_PENDING
-    assert mission.status == mission_models.MISSION_CONFIRMED
+    assert mission.status == mission_models.MISSION_INVOICED
 
 
 def test_capture_confirmee_mission_payee(client, payment, paypal):
@@ -162,6 +166,24 @@ def test_capture_confirmee_mission_payee(client, payment, paypal):
     assert pay.captured_at is not None
     assert mission.status == mission_models.MISSION_PAID
     assert mission.paid_at is not None
+    with SessionLocal() as db:
+        # mark_invoice_paid (P3) : preuve blockchain + ligne d'audit
+        invoice = db.query(Invoice).filter_by(mission_id=payment).one()
+        assert db.query(BlockchainProof).filter_by(invoice_id=invoice.id).count() == 1
+        audit = db.query(AuditLog).filter_by(action="invoice.paid").one()
+        assert audit.resource_id == str(invoice.id)
+
+
+def test_capture_sans_accord_finance_jamais_payee(client, payment, paypal, caplog):
+    with SessionLocal() as db:
+        db.get(mission_models.Mission, payment).payment_approved_by_id = None
+        db.commit()
+    assert _send(client, _captured()).status_code == 200
+    mission, pay = _state(payment)
+    # L'argent est encaisse (trace gardee) mais la mission n'est pas "paid"
+    assert pay.status == PAYMENT_CAPTURED
+    assert mission.status == mission_models.MISSION_INVOICED
+    assert "facture non marquee payee" in caplog.text
 
 
 def test_capture_refusee_paiement_echoue(client, payment, paypal):
@@ -170,7 +192,7 @@ def test_capture_refusee_paiement_echoue(client, payment, paypal):
     assert _send(client, event).status_code == 200
     mission, pay = _state(payment)
     assert pay.status == PAYMENT_FAILED
-    assert mission.status == mission_models.MISSION_CONFIRMED
+    assert mission.status == mission_models.MISSION_INVOICED
 
 
 # --- Authenticite --------------------------------------------------------
@@ -183,7 +205,7 @@ def test_signature_refusee_par_paypal(client, payment, paypal):
     assert r.json()["detail"] == "Webhook invalide."
     mission, pay = _state(payment)
     assert pay.status == PAYMENT_PENDING
-    assert mission.status == mission_models.MISSION_CONFIRMED
+    assert mission.status == mission_models.MISSION_INVOICED
 
 
 def test_en_tetes_de_signature_manquants(client, payment, paypal):
@@ -236,7 +258,7 @@ def test_montant_ou_devise_incoherent_jamais_paye(
     assert _send(client, _captured(value, currency)).status_code == 200
     mission, pay = _state(payment)
     assert pay.status == PAYMENT_FAILED
-    assert mission.status == mission_models.MISSION_CONFIRMED
+    assert mission.status == mission_models.MISSION_INVOICED
 
 
 def test_commande_inconnue_ignoree(client, payment, paypal):

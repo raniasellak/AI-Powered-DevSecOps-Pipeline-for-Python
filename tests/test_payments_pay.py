@@ -1,7 +1,7 @@
 """Route POST /missions/{id}/pay (P4), avec un faux PayPal.
 
 - seul un membre finance paie, jamais celui qui a recrute (separation des roles)
-- le montant vient de la mission en base, pas du navigateur
+- on ne paie qu'une mission facturee (P3), au montant de la facture
 - double clic = un seul paiement, une seule commande PayPal
 """
 
@@ -16,6 +16,8 @@ from backend.app.auth.models import Organisation, OrganisationMember, User
 from backend.app.auth.security import create_access_token
 from backend.app.config import settings
 from backend.app.database import SessionLocal
+from backend.app.invoices.models import Invoice
+from backend.app.invoices.service import create_invoice_for_mission
 from backend.app.missions import models as mission_models
 from backend.app.organisations.deps import FINANCE, MANAGER
 from backend.app.payments import paypal_client
@@ -61,7 +63,7 @@ def _member(db, user, org, role):
 @pytest.fixture
 def world(client):
     """Entreprise A (manager + 2 finance), entreprise B, un freelance, une mission
-    confirmee et approuvee de 1800.00."""
+    facturee (module P3) et approuvee de 1800.00."""
     with SessionLocal() as db:
         manager = _user(db, "manager@a.com")
         finance = _user(db, "finance@a.com")
@@ -88,6 +90,8 @@ def world(client):
         )
         db.add(mission)
         db.commit()
+        # Facture reelle de P3 : la mission passe a "invoiced"
+        create_invoice_for_mission(mission.id, db)
         users = {
             "manager": manager,
             "finance": finance,
@@ -115,6 +119,10 @@ def _update_mission(world, **values):
         mission = db.get(mission_models.Mission, uuid.UUID(world["mission"]))
         for key, value in values.items():
             setattr(mission, key, value)
+        if "amount" in values:
+            # La facture porte toujours le montant de la mission
+            invoice = db.query(Invoice).filter_by(mission_id=mission.id).one()
+            invoice.amount = values["amount"]
         db.commit()
 
 
@@ -192,9 +200,20 @@ def test_mission_non_approuvee_refusee(client, world, paypal):
     assert paypal.calls == []
 
 
-def test_mission_non_confirmee_refusee(client, world, paypal):
+def test_mission_non_facturee_refusee(client, world, paypal):
     _update_mission(world, status=mission_models.MISSION_DELIVERED)
     assert _pay(client, world).status_code == 409
+
+
+def test_mission_confirmee_sans_facture_refusee(client, world, paypal):
+    with SessionLocal() as db:
+        db.query(Invoice).delete()
+        db.commit()
+    _update_mission(world, status=mission_models.MISSION_CONFIRMED)
+    r = _pay(client, world)
+    assert r.status_code == 409
+    assert r.json()["detail"] == "La mission doit etre facturee avant paiement."
+    assert paypal.calls == []
 
 
 def test_mission_deja_payee_refusee(client, world, paypal):

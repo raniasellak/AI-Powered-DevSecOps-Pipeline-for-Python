@@ -3,11 +3,13 @@
 Regles de securite :
 - seul un membre finance de l'entreprise paie, et jamais celui qui a
   recrute ou confirme (separation des roles) ;
-- le montant vient de la mission en base : le client n'envoie aucun montant ;
+- on ne paie qu'une mission facturee (module P3), au montant de la facture :
+  le client n'envoie aucun montant ;
 - un seul paiement ouvert par mission : un double clic renvoie le meme ;
 - au-dessus du seuil, un 2e membre finance, different du 1er, doit approuver ;
 - la mission ne devient "paid" qu'au webhook PayPal signe, verifie aupres
-  de PayPal, recent, jamais traite deux fois, et au bon montant.
+  de PayPal, recent, jamais traite deux fois, et au bon montant ; c'est alors
+  mark_invoice_paid (P3) qui la passe a "paid" (audit + preuve blockchain).
 """
 
 import json
@@ -25,6 +27,8 @@ from ..auth.deps import get_current_user
 from ..auth.models import User
 from ..config import settings
 from ..database import get_db
+from ..invoices import service as invoice_service
+from ..invoices.models import Invoice
 from ..missions import models as mission_models
 from ..organisations.deps import FINANCE, not_found, require_org_role
 from . import fraud, models, paypal_client, schemas
@@ -32,7 +36,6 @@ from . import fraud, models, paypal_client, schemas
 router = APIRouter(tags=["payments"])
 logger = logging.getLogger(__name__)
 
-PAYABLE_STATUSES = (mission_models.MISSION_CONFIRMED, mission_models.MISSION_INVOICED)
 
 
 def _conflict(detail: str) -> HTTPException:
@@ -66,6 +69,10 @@ def _second_approval(
             models.SecondApproval.mission_id == mission_id
         )
     )
+
+
+def _invoice_for(db: Session, mission_id: uuid.UUID) -> Invoice | None:
+    return db.scalar(select(Invoice).where(Invoice.mission_id == mission_id))
 
 
 def _open_payment(db: Session, mission_id: uuid.UUID) -> models.Payment | None:
@@ -136,8 +143,9 @@ def pay_mission(
         # Double clic ou nouvel essai : meme paiement, aucun second debit
         response.status_code = status.HTTP_200_OK
         return existing
-    if mission.status not in PAYABLE_STATUSES:
-        raise _conflict("La mission doit etre confirmee avant paiement.")
+    invoice = _invoice_for(db, mission.id)
+    if mission.status != mission_models.MISSION_INVOICED or invoice is None:
+        raise _conflict("La mission doit etre facturee avant paiement.")
     if mission.payment_approved_by_id is None:
         raise _conflict("Le paiement doit d'abord etre approuve par la finance.")
     if _needs_second_approval(mission) and _second_approval(db, mission.id) is None:
@@ -145,7 +153,8 @@ def pay_mission(
 
     payment = models.Payment(
         mission_id=mission.id,
-        amount=mission.amount,
+        # Montant de la facture (P3), copie et fige depuis la mission
+        amount=Decimal(invoice.amount),
         currency=settings.payment_currency,
         idempotency_key=uuid.uuid4().hex,
         created_by_id=user.id,
@@ -262,12 +271,19 @@ def _on_capture_completed(db: Session, resource: dict) -> None:
         logger.warning("Montant PayPal incoherent pour le paiement %s", payment.id)
         payment.status = models.PAYMENT_FAILED
         return
-    now = datetime.now(UTC)
     payment.status = models.PAYMENT_CAPTURED
-    payment.captured_at = now
-    mission = db.get(mission_models.Mission, payment.mission_id)
-    mission.status = mission_models.MISSION_PAID
-    mission.paid_at = now
+    payment.captured_at = datetime.now(UTC)
+    invoice = _invoice_for(db, payment.mission_id)
+    try:
+        if invoice is None:
+            raise ValueError("Facture introuvable")
+        # P3 passe la mission a "paid", journalise et ancre la preuve (commit)
+        invoice_service.mark_invoice_paid(invoice.id, db)
+    except (ValueError, invoice_service.PaymentNotApprovedError):
+        # L'argent est encaisse : on garde la trace, un humain verifie
+        logger.error(
+            "Paiement %s encaisse mais facture non marquee payee", payment.id
+        )
 
 
 def _on_capture_failed(db: Session, resource: dict) -> None:

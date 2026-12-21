@@ -292,6 +292,14 @@ class _MissionsScreenState extends State<MissionsScreen> {
                   'Mission marquée comme livrée.'))
         ];
       }
+      // Facture (module P3) : seul le freelance de la mission peut la générer
+      if (status == 'confirmed') {
+        return [
+          button('Générer la facture',
+              () => _confirmThen(id, 'Générer la facture de cette mission ?',
+                  ApiService.createInvoiceForMission, 'Facture générée.'))
+        ];
+      }
       return [];
     }
     // Côté entreprise : l'API n'accepte que le bon rôle (403 sinon)
@@ -311,7 +319,8 @@ class _MissionsScreenState extends State<MissionsScreen> {
             outlined: true)
       ];
     }
-    if ((status == 'confirmed' || status == 'invoiced') && approved) {
+    // Paiement seulement sur facture : l'API refuse une mission non facturée (409)
+    if (status == 'invoiced' && approved) {
       return [
         if (amount >= _doubleValidationThreshold)
           button('Deuxième accord (autre membre finance)', () => _secondApproval(id),
