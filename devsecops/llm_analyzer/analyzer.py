@@ -178,24 +178,48 @@ def analyze(
 
     groq_key = os.environ.get("GROQ_API_KEY", "")
     openai_key = api_key or os.environ.get("OPENAI_API_KEY", "")
-    resolved_model = model or "local-fallback"
+    # Modele : --model, sinon LLM_MODEL (variable du depot), sinon le defaut
+    # du fournisseur. Permet de changer de modele sans toucher au code.
+    model = model or os.environ.get("LLM_MODEL") or None
+    resolved_model = "local-fallback"
     provider = "local-fallback"
+    result: dict[str, Any] | None = None
+    llm_error: str | None = None
 
     if groq_key:
         # Groq : API compatible OpenAI, endpoint et modele llama-3.x dedies.
+        provider = "groq"
         base_url = os.environ.get("LLM_BASE_URL", "https://api.groq.com/openai/v1")
         resolved_model = model or "llama-3.1-8b-instant"
-        print(f"[LLM Analyzer] Groq - modele {resolved_model}.", file=sys.stderr)
-        result = _call_openai(findings, model=resolved_model, api_key=groq_key, base_url=base_url)
-        provider = "groq"
+        api_key_used = groq_key
     elif openai_key:
-        resolved_model = model or "gpt-4o-mini"
-        base_url = os.environ.get("LLM_BASE_URL") or None
-        result = _call_openai(findings, model=resolved_model, api_key=openai_key, base_url=base_url)
         provider = "openai"
+        base_url = os.environ.get("LLM_BASE_URL") or None
+        resolved_model = model or "gpt-4o-mini"
+        api_key_used = openai_key
+
+    if provider != "local-fallback":
+        print(f"[LLM Analyzer] {provider} - modele {resolved_model}.", file=sys.stderr)
+        try:
+            result = _call_openai(
+                findings, model=resolved_model, api_key=api_key_used, base_url=base_url
+            )
+        except Exception as exc:  # noqa: BLE001 - le LLM conseille, il ne bloque jamais
+            # Modele retire, cle invalide, quota, reseau, reponse non JSON...
+            # La pipeline continue avec l'analyse locale ; le seuil de
+            # deploiement reste applique sur les findings des scanners.
+            llm_error = f"{type(exc).__name__}: {str(exc)[:300]}"
+            print(
+                f"::warning title=LLM Analyzer::{provider} indisponible ({llm_error}) - "
+                "analyse locale utilisee.",
+                file=sys.stderr,
+            )
     else:
         print("[LLM Analyzer] Aucune cle GROQ_API_KEY / OPENAI_API_KEY - mode analyse locale.", file=sys.stderr)
+
+    if result is None:
         result = _call_local_fallback(findings)
+        provider, resolved_model = "local-fallback", "local-fallback"
 
     # Métadonnées
     result["meta"] = {
@@ -205,6 +229,8 @@ def analyze(
         "model": resolved_model if provider != "local-fallback" else "local-fallback",
         "provider": provider,
     }
+    if llm_error:
+        result["meta"]["llm_error"] = llm_error
 
     if output_path:
         Path(output_path).parent.mkdir(parents=True, exist_ok=True)
