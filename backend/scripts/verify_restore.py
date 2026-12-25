@@ -18,7 +18,7 @@ import sys
 os.environ.setdefault("JWT_SECRET_KEY", "verify-only-not-a-real-secret-0123456789")
 
 from app.auth import models as _auth_models  # noqa: F401
-from app.database import Base
+from app.database import Base, normalize_database_url
 from app.invoices.models import Invoice
 from app.invoices.service import verify_audit_chain, verify_invoice_integrity
 from app.missions import models as _mission_models  # noqa: F401 (tables de P2)
@@ -38,8 +38,8 @@ def table_fingerprints(engine) -> dict[str, tuple[int, str]]:
 
 
 def main(source_url: str, restored_url: str) -> int:
-    source = create_engine(source_url)
-    restored = create_engine(restored_url)
+    source = create_engine(normalize_database_url(source_url))
+    restored = create_engine(normalize_database_url(restored_url))
     ok = True
 
     src, dst = table_fingerprints(source), table_fingerprints(restored)
