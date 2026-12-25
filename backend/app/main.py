@@ -14,6 +14,8 @@ from .metrics import instrumentator, metrics_router
 from .missions import models as mission_models  # noqa: F401  (P2)
 from .missions.router import router as missions_router
 from .organisations.router import router as org_router
+from .payments import models as payment_models  # noqa: F401  (P4)
+from .payments.router import router as payments_router
 
 # Crée toutes les tables au démarrage
 Base.metadata.create_all(bind=engine)
@@ -62,6 +64,7 @@ app.include_router(auth_router)
 app.include_router(org_router)
 app.include_router(missions_router)
 app.include_router(invoices_router)
+app.include_router(payments_router)
 app.include_router(metrics_router)
 
 
