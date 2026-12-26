@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from .admin.router import router as admin_router
 from .auth import models as auth_models  # noqa: F401
 from .auth.router import router as auth_router
 from .database import Base, engine
@@ -65,6 +66,7 @@ app.include_router(org_router)
 app.include_router(missions_router)
 app.include_router(invoices_router)
 app.include_router(payments_router)
+app.include_router(admin_router)
 app.include_router(metrics_router)
 
 
