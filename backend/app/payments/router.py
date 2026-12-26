@@ -18,7 +18,15 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -31,11 +39,10 @@ from ..invoices import service as invoice_service
 from ..invoices.models import Invoice
 from ..missions import models as mission_models
 from ..organisations.deps import FINANCE, not_found, require_org_role
-from . import fraud, models, paypal_client, schemas
+from . import fraud, models, paypal_client, receipt, schemas
 
 router = APIRouter(tags=["payments"])
 logger = logging.getLogger(__name__)
-
 
 
 def _conflict(detail: str) -> HTTPException:
@@ -257,10 +264,11 @@ def _on_order_approved(db: Session, resource: dict) -> None:
     )
 
 
-def _on_capture_completed(db: Session, resource: dict) -> None:
+def _on_capture_completed(db: Session, resource: dict) -> uuid.UUID | None:
+    """Retourne l'id du paiement encaisse (pour le recu), sinon None."""
     payment = _payment_for_order(db, _capture_order_id(resource))
     if payment is None or payment.status != models.PAYMENT_PENDING:
-        return
+        return None
     amount = resource.get("amount") or {}
     try:
         paid = Decimal(amount.get("value", ""))
@@ -270,7 +278,7 @@ def _on_capture_completed(db: Session, resource: dict) -> None:
         # Montant encaisse different de la mission : jamais marque paye
         logger.warning("Montant PayPal incoherent pour le paiement %s", payment.id)
         payment.status = models.PAYMENT_FAILED
-        return
+        return None
     payment.status = models.PAYMENT_CAPTURED
     payment.captured_at = datetime.now(UTC)
     invoice = _invoice_for(db, payment.mission_id)
@@ -281,9 +289,8 @@ def _on_capture_completed(db: Session, resource: dict) -> None:
         invoice_service.mark_invoice_paid(invoice.id, db)
     except (ValueError, invoice_service.PaymentNotApprovedError):
         # L'argent est encaisse : on garde la trace, un humain verifie
-        logger.error(
-            "Paiement %s encaisse mais facture non marquee payee", payment.id
-        )
+        logger.error("Paiement %s encaisse mais facture non marquee payee", payment.id)
+    return payment.id
 
 
 def _on_capture_failed(db: Session, resource: dict) -> None:
@@ -295,6 +302,7 @@ def _on_capture_failed(db: Session, resource: dict) -> None:
 @router.post("/payments/paypal/webhook", include_in_schema=False)
 def paypal_webhook(
     request: Request,
+    background: BackgroundTasks,
     raw_body: bytes = Depends(_raw_body),
     db: Session = Depends(get_db),
 ):
@@ -328,11 +336,12 @@ def paypal_webhook(
         return {"status": "deja traite"}
 
     resource = event.get("resource") or {}
+    captured_id = None
     try:
         if event_type == EVENT_APPROVED:
             _on_order_approved(db, resource)
         elif event_type == EVENT_CAPTURED:
-            _on_capture_completed(db, resource)
+            captured_id = _on_capture_completed(db, resource)
         elif event_type in EVENTS_FAILED:
             _on_capture_failed(db, resource)
     except paypal_client.PayPalError:
@@ -342,4 +351,7 @@ def paypal_webhook(
             status.HTTP_502_BAD_GATEWAY, "Service de paiement indisponible."
         ) from None
     db.commit()
+    if captured_id is not None:
+        # Recu aux deux parties (EF-30), apres le commit et hors de la reponse
+        background.add_task(receipt.send_receipts, captured_id)
     return {"status": "ok"}
