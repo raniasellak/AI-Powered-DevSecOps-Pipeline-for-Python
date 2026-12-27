@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     payment_double_validation_threshold: Decimal = Decimal(10000)
     # Score de fraude (0-100) a partir duquel une alerte est levee
     fraud_alert_threshold: int = 50
+    # Delai avant qu'un nouveau compte de versement prenne effet (EF-31)
+    payout_change_delay_hours: int = 48
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
