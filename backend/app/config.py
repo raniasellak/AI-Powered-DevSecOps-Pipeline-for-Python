@@ -16,9 +16,9 @@ class Settings(BaseSettings):
     # Email SMTP (Gmail)
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = 587
-    smtp_user: str = ""          # ex: tonmail@gmail.com
-    smtp_password: str = ""      # App Password Gmail (16 chars)
-    email_from: str = ""         # identique à smtp_user
+    smtp_user: str = ""  # ex: tonmail@gmail.com
+    smtp_password: str = ""  # App Password Gmail (16 chars)
+    email_from: str = ""  # identique à smtp_user
     frontend_url: str = "http://localhost:8000"  # base URL pour le lien de vérification
 
     # Durée de validité du token email (minutes)
@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     payment_double_validation_threshold: Decimal = Decimal(10000)
     # Score de fraude (0-100) a partir duquel une alerte est levee
     fraud_alert_threshold: int = 50
+    # Au-dela, un paiement en attente est considere comme abandonne (PayPal
+    # garde une commande non validee environ 3 h)
+    payment_pending_ttl_minutes: int = 180
     # Delai avant qu'un nouveau compte de versement prenne effet (EF-31)
     payout_change_delay_hours: int = 48
 
