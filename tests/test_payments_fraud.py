@@ -93,6 +93,17 @@ def test_montant_inhabituel(db):
     assert result.reasons == ["montant_inhabituel"]
 
 
+def test_habitude_comparee_en_mad_pas_en_euros(db):
+    # Les paiements passes sont enregistres en EUR (TTC converti, ici ~111 EUR
+    # pour 1000 MAD HT) : la comparaison doit se faire sur les missions (MAD)
+    db.query(Payment).update({"amount": Decimal("111.12")})
+    db.flush()
+    result = fraud.score_payment(db, _mission(db, Decimal(1000)))
+    assert "montant_inhabituel" not in result.reasons
+    result = fraud.score_payment(db, _mission(db, Decimal(3000)))
+    assert "montant_inhabituel" in result.reasons
+
+
 def test_pas_d_habitude_sans_historique(db):
     mission = _mission(db, Decimal(5000), org=db.info["org_b"])
     assert "montant_inhabituel" not in fraud.score_payment(db, mission).reasons

@@ -340,3 +340,79 @@ def test_client_capture_avec_cle(monkeypatch):
         "path": "/v2/checkout/orders/ORDER-1/capture",
         "key": "cle-1-capture",
     }
+
+
+# --- Paiement remplace (commande abandonnee puis validee quand meme) -----------
+
+
+def _second_payment(mission_id, first_status, second_status):
+    """Le 1er paiement (ORDER-1) a ete remplace par un 2e (ORDER-2)."""
+    with SessionLocal() as db:
+        first = db.query(Payment).filter_by(mission_id=mission_id).one()
+        first.status = first_status
+        db.flush()
+        db.add(
+            Payment(
+                mission_id=mission_id,
+                amount=first.amount,
+                currency="EUR",
+                status=second_status,
+                idempotency_key="cle-2",
+                paypal_order_id="ORDER-2",
+                created_by_id=first.created_by_id,
+            )
+        )
+        db.commit()
+
+
+def _by_order(mission_id):
+    with SessionLocal() as db:
+        rows = db.query(Payment).filter_by(mission_id=mission_id)
+        return {p.paypal_order_id: p.status for p in rows}
+
+
+def test_encaissement_d_un_paiement_remplace_non_ignore(client, payment, paypal):
+    # le payeur a valide l'ancienne commande pendant son remplacement
+    _second_payment(payment, PAYMENT_FAILED, PAYMENT_PENDING)
+    assert _send(client, _captured(order_id="ORDER-1")).status_code == 200
+    assert _by_order(payment) == {
+        "ORDER-1": PAYMENT_CAPTURED,
+        "ORDER-2": PAYMENT_FAILED,
+    }
+    mission, _ = _state_mission(payment)
+    assert mission.status == mission_models.MISSION_PAID
+
+
+def test_nouvelle_commande_validee_apres_paiement_jamais_encaissee(
+    client, payment, paypal
+):
+    # l'ancien paiement a ete encaisse, le plus recent est donc passe en echec
+    # (la base interdit deux paiements ouverts pour une mission)
+    _second_payment(payment, PAYMENT_CAPTURED, PAYMENT_FAILED)
+    assert _send(client, _approved(order_id="ORDER-2")).status_code == 200
+    assert paypal.captures == []  # pas de second debit
+    assert _by_order(payment) == {
+        "ORDER-1": PAYMENT_CAPTURED,
+        "ORDER-2": PAYMENT_FAILED,
+    }
+
+
+def test_commande_remplacee_validee_jamais_encaissee(client, payment, paypal):
+    _second_payment(payment, PAYMENT_FAILED, PAYMENT_PENDING)
+    assert _send(client, _approved(order_id="ORDER-1")).status_code == 200
+    assert paypal.captures == []
+
+
+def test_double_encaissement_signale(client, payment, paypal, caplog):
+    _second_payment(payment, PAYMENT_FAILED, PAYMENT_CAPTURED)
+    assert _send(client, _captured(order_id="ORDER-1")).status_code == 200
+    assert _by_order(payment) == {
+        "ORDER-1": PAYMENT_FAILED,
+        "ORDER-2": PAYMENT_CAPTURED,
+    }
+    assert "remboursement manuel" in caplog.text
+
+
+def _state_mission(mission_id):
+    with SessionLocal() as db:
+        return db.get(mission_models.Mission, mission_id), None
