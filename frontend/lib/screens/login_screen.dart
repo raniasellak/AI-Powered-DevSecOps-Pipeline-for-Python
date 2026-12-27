@@ -3,7 +3,6 @@ import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ip_widgets.dart';
 import 'mfa_screen.dart';
-import 'profile_screen.dart';
 import 'register_screen.dart';
 import 'forgot_password_screen.dart';
 import 'home_screen.dart';
@@ -34,7 +33,9 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       await ApiService.saveTokens(result['access_token'], result['refresh_token']);
       if (!mounted) return;
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const AppShell()));
+      // Même page d'accueil, en mode connecté
+      Navigator.pushAndRemoveUntil(context,
+          MaterialPageRoute(builder: (_) => const HomeScreen()), (_) => false);
     } catch (e) {
       setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally { if (mounted) setState(() => _loading = false); }

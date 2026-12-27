@@ -1,6 +1,9 @@
 ﻿import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../services/home_api.dart';
+import '../services/missions_api.dart' show NotLoggedInException;
 import '../theme/app_theme.dart';
+import '../widgets/home_account.dart';
 import '../widgets/ip_widgets.dart';
 import 'login_screen.dart';
 import 'register_screen.dart';
@@ -9,8 +12,11 @@ import 'jobs_screen.dart';
 import 'freelancer_profile_screen.dart';
 import 'categories_screen.dart';
 import 'how_it_works_screen.dart';
+import 'invoices_screen.dart';
 import 'profile_screen.dart' show AppShell;
 
+/// Page d'accueil unique, à deux états : publique, ou remplie avec les
+/// données du compte quand une session est ouverte.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
   @override
@@ -23,6 +29,14 @@ class _HomeScreenState extends State<HomeScreen> {
   final _scrollCtrl = ScrollController();
   bool _navScrolled = false;
   List<Map<String, dynamic>> _apiFreelancers = [];
+
+  bool _connected = false;
+  HomeData? _account;
+  bool _accountFailed = false;
+
+  /// Augmente à chaque chargement ou changement de session : une réponse
+  /// tardive de l'ancien compte est ignorée.
+  int _accountRequest = 0;
 
   final List<String> _industries = [
     'All Industries', 'Design & Creative', 'Architecture',
@@ -37,6 +51,52 @@ class _HomeScreenState extends State<HomeScreen> {
       if (scrolled != _navScrolled) setState(() => _navScrolled = scrolled);
     });
     _loadFreelancers();
+    ApiService.connected.addListener(_onSessionChanged);
+    _connected = ApiService.connected.value;
+    if (_connected) _loadAccount();
+  }
+
+  void _onSessionChanged() {
+    final connected = ApiService.connected.value;
+    if (!mounted || connected == _connected) return;
+    setState(() {
+      _connected = connected;
+      _account = null; // rien ne reste de l'ancien compte
+      _accountFailed = false;
+      _accountRequest++;
+    });
+    if (connected) _loadAccount();
+  }
+
+  Future<void> _loadAccount() async {
+    final request = ++_accountRequest;
+    bool current() => mounted && request == _accountRequest;
+    if (_accountFailed) setState(() => _accountFailed = false);
+    try {
+      final data = await HomeApi.load();
+      if (current()) setState(() => _account = data);
+    } on NotLoggedInException {
+      if (current()) await ApiService.clearTokens(); // retour à la page publique
+    } catch (_) {
+      if (current()) {
+        setState(() {
+          _account = null;
+          _accountFailed = true;
+        });
+      }
+    }
+  }
+
+  /// Ouvre un écran du compte, puis recharge : une candidature ou un paiement
+  /// a pu changer les données.
+  Future<void> _open(Widget screen) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    if (mounted && _connected) _loadAccount();
+  }
+
+  Future<void> _logout() async {
+    await ApiService.logout();
+    if (mounted && _scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
   }
 
   Future<void> _loadFreelancers() async {
@@ -49,6 +109,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    ApiService.connected.removeListener(_onSessionChanged);
     _searchCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
@@ -70,6 +131,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   _buildHero(),
                   _buildStatsBar(),
+                  if (_connected)
+                    HomeAccountSection(
+                      data: _account,
+                      failed: _accountFailed,
+                      onReload: _loadAccount,
+                      onOpen: _open,
+                    ),
                   _buildMainSections(),
                   _buildFooter(),
                 ],
@@ -112,14 +180,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
                 // Right buttons
                 const ThemeToggleBtn(), const SizedBox(width: 8),
-                ValueListenableBuilder<bool>(
-                  valueListenable: ApiService.connected,
-                  builder: (context, connected, _) => TextButton(
-                    onPressed: () => Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => connected ? const AppShell() : const LoginScreen())),
-                    child: Text(connected ? 'Mon espace' : 'Login',
-                        style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.textMutedColor(context), fontSize: 14)),
-                  ),
+                if (_connected) ..._accountNav() else ...[
+                TextButton(
+                  onPressed: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const LoginScreen())),
+                  child: Text('Login',
+                      style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.textMutedColor(context), fontSize: 14)),
                 ),
                 const SizedBox(width: 8),
                 IPButton(
@@ -146,12 +212,67 @@ class _HomeScreenState extends State<HomeScreen> {
                         style: TextStyle(fontSize: 12, color: AppTheme.textMutedColor(context), fontWeight: FontWeight.w600)),
                   ),
                 ],
+                ],
               ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  /// À la place de Login / Get Started : le compte, son espace, la sortie.
+  List<Widget> _accountNav() {
+    final width = MediaQuery.of(context).size.width;
+    final name = _account?.fullName ?? '';
+    return [
+      Tooltip(
+        message: 'Mon profil',
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => _open(const AppShell(initialTab: 3)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            IPAvatar(
+                imageUrl: _account?.me['avatar_url'] as String? ?? '',
+                name: name, size: 32),
+            if (width > 1100 && name.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 130),
+                child: Text(name,
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.textColor(context), fontSize: 13.5)),
+              ),
+            ],
+          ]),
+        ),
+      ),
+      const SizedBox(width: 12),
+      if (width > 480) ...[
+        IPButton(
+          onPressed: () => _open(const AppShell()),
+          height: 38,
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14),
+            child: Text('Mon espace',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+          ),
+        ),
+        const SizedBox(width: 8),
+      ],
+      if (width > 1000)
+        TextButton(
+          onPressed: _logout,
+          child: Text('Déconnexion',
+              style: TextStyle(fontSize: 12, color: AppTheme.textMutedColor(context), fontWeight: FontWeight.w600)),
+        )
+      else
+        IconButton(
+          onPressed: _logout,
+          tooltip: 'Déconnexion',
+          icon: Icon(Icons.logout, size: 18, color: AppTheme.textMutedColor(context)),
+        ),
+    ];
   }
 
   Widget _navLink(String label, bool active, VoidCallback onTap) {
@@ -223,7 +344,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 22),
         // Headline
         Text(
-          'One Platform.',
+          _connected ? 'Bonjour' : 'One Platform.',
           style: TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w900,
               fontSize: 52, height: 1.08, letterSpacing: -1.5, color: AppTheme.textColor(context)),
         ),
@@ -231,15 +352,19 @@ class _HomeScreenState extends State<HomeScreen> {
           shaderCallback: (bounds) => const LinearGradient(
             colors: [AppTheme.primary, AppTheme.secondary],
           ).createShader(bounds),
-          child: const Text(
-            'Infinite Talents.',
-            style: TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w900,
+          child: Text(
+            !_connected ? 'Infinite Talents.' : '${_account?.firstName ?? '…'}.',
+            maxLines: _connected ? 1 : null,
+            overflow: _connected ? TextOverflow.ellipsis : null,
+            style: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w900,
                 fontSize: 52, height: 1.08, letterSpacing: -1.5, color: Colors.white),
           ),
         ),
         const SizedBox(height: 20),
         Text(
-          'Discover exceptional professionals, explore opportunities,\nand manage your freelance journey across every industry\n— all in one place.',
+          _connected
+              ? _accountSummary()
+              : 'Discover exceptional professionals, explore opportunities,\nand manage your freelance journey across every industry\n— all in one place.',
           style: TextStyle(fontSize: 15, color: AppTheme.textMutedColor(context), height: 1.65),
         ),
         const SizedBox(height: 32),
@@ -276,6 +401,32 @@ class _HomeScreenState extends State<HomeScreen> {
         ]),
       ],
     );
+  }
+
+  /// Phrase du hero, faite avec les seules données du compte.
+  String _accountSummary() {
+    final d = _account;
+    if (d == null) {
+      return _accountFailed
+          ? 'Vos données n\'ont pas pu être chargées.'
+          : 'Chargement de votre espace…';
+    }
+    final kind = switch (d.role) {
+      'entreprise' => 'Compte entreprise',
+      'admin' => 'Compte administrateur',
+      _ => 'Compte freelance',
+    };
+    final orgs = (d.organisations ?? []).map((o) => o['name']).join(', ');
+    final active = d.missions?.where((m) => m['status'] != 'paid').length;
+    final unpaid = d.invoices?.where((i) => i['mission_status'] != 'paid').length;
+    return [
+      '$kind · ${d.me['email']}',
+      if (orgs.isNotEmpty) orgs,
+      [
+        if (active != null) 'Missions en cours : $active',
+        if (unpaid != null) 'Factures en attente : $unpaid',
+      ].join(' · '),
+    ].join('\n');
   }
 
   Widget _buildSearchBar() {
@@ -393,10 +544,11 @@ class _HomeScreenState extends State<HomeScreen> {
             child: _floatingBadge('🔒 Escrow Protected'),
           ),
           // Floating badge — top right
-          Positioned(
-            top: 32, right: 0,
-            child: _floatingBadge('💰 Invoice Paid · \$2,850', isGreen: true),
-          ),
+          if (_paidBadge() case final badge?)
+            Positioned(
+              top: 32, right: 0,
+              child: _floatingBadge(badge, isGreen: true),
+            ),
           // Panels row
           Positioned(
             top: 60, left: 0, right: 0, bottom: 0,
@@ -411,6 +563,15 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
+  }
+
+  /// Exemple sur la page publique ; vraie dernière facture payée du compte
+  /// (ou rien) quand on est connecté.
+  String? _paidBadge() {
+    if (!_connected) return '💰 Invoice Paid · \$2,850';
+    final paid = _account?.invoices?.where((i) => i['mission_status'] == 'paid');
+    if (paid == null || paid.isEmpty) return null;
+    return '💰 Facture payée · ${invoiceTtc(paid.first).toStringAsFixed(2)} MAD';
   }
 
   Widget _buildPanel(_PanelData p, int idx) {
@@ -516,16 +677,36 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 24),
       child: Row(
         children: [
-          _statItem('50K+', 'Active Talents'),
-          _divider(),
-          _statItem('120+', 'Countries'),
-          _divider(),
-          _statItem('1M+', 'Projects Done'),
-          _divider(),
-          _statItem('98%', 'Satisfaction'),
+          for (final (i, s) in _stats().indexed) ...[
+            if (i > 0) _divider(),
+            _statItem(s.$1, s.$2),
+          ],
         ],
       ),
     );
+  }
+
+  List<(String, String)> _stats() {
+    if (!_connected) {
+      return const [
+        ('50K+', 'Active Talents'),
+        ('120+', 'Countries'),
+        ('1M+', 'Projects Done'),
+        ('98%', 'Satisfaction'),
+      ];
+    }
+    final d = _account;
+    // Les listes sont demandées par pages de 100 au plus.
+    String count(List<Json>? list) => d == null && !_accountFailed
+        ? '…'
+        : list == null ? '—' : list.length >= 100 ? '100+' : '${list.length}';
+    return [
+      if (d == null || d.isFreelance) (count(d?.applications), 'Candidatures'),
+      if (d != null && d.hasCompanySide) (count(d.companyOffers), 'Offres'),
+      (count(d?.missions), 'Missions'),
+      (count(d?.invoices), 'Factures'),
+      (count(d?.invoices?.where((i) => i['mission_status'] == 'paid').toList()), 'Payées'),
+    ];
   }
 
   Widget _statItem(String num, String label) {
@@ -774,22 +955,26 @@ class _HomeScreenState extends State<HomeScreen> {
               Row(children: [
                 Expanded(
                   child: IPButton(
-                    onPressed: () => Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => const RegisterScreen())),
+                    onPressed: () => _connected
+                        ? _open(const InvoicesScreen())
+                        : Navigator.push(context,
+                            MaterialPageRoute(builder: (_) => const RegisterScreen())),
                     height: 42,
                     colors: [AppTheme.secondary, const Color(0xFFFF8C42)],
-                    child: const Text('Hire Top Talent',
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
+                    child: Text(_connected ? 'Mes factures' : 'Hire Top Talent',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: IPButton(
-                    onPressed: () => Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => const RegisterScreen())),
+                    onPressed: () => _connected
+                        ? _open(const AppShell())
+                        : Navigator.push(context,
+                            MaterialPageRoute(builder: (_) => const RegisterScreen())),
                     height: 42,
-                    child: const Text('Join as Freelancer',
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
+                    child: Text(_connected ? 'Mon espace' : 'Join as Freelancer',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
                   ),
                 ),
               ]),
