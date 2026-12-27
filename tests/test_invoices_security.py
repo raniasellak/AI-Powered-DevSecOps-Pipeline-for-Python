@@ -320,6 +320,42 @@ def test_history_only_contains_paid_missions(db, freelance, client_user):
     assert len(paid_missions) == 0
 
 
+def test_my_invoices_lists_paid_and_pending(db, api, freelance, client_user, confirmed_mission):
+    """GET /v1/me/invoices : factures payées et en attente, pas les missions sans facture."""
+    paid = create_invoice_for_mission(confirmed_mission.id, db)
+    mark_invoice_paid(paid.id, db)
+    missions = [
+        Mission(title=title, amount=300.00, freelance_id=freelance.id,
+                client_id=client_user.id, status="confirmed")
+        for title in ("À payer", "Sans facture")
+    ]
+    db.add_all(missions)
+    db.commit()
+    pending = create_invoice_for_mission(missions[0].id, db)
+
+    res = api.get("/v1/me/invoices", headers=_headers(freelance.id))
+
+    assert res.status_code == 200
+    statuses = {e["invoice"]["id"]: e["mission"]["status"] for e in res.json()}
+    assert statuses == {str(paid.id): "paid", str(pending.id): "invoiced"}
+    # le jeton de paiement (même haché) ne sort jamais de l'API
+    assert "signed_token" not in res.text
+
+
+def test_my_invoices_never_shows_other_users_invoices(db, api, client_user, confirmed_mission):
+    """Isolation : ni le client de la mission ni un autre freelance ne voit la facture."""
+    create_invoice_for_mission(confirmed_mission.id, db)
+    stranger = _user(db, "autre@test.com")
+
+    for user in (client_user, stranger):
+        res = api.get("/v1/me/invoices", headers=_headers(user.id))
+        assert res.status_code == 200 and res.json() == []
+
+
+def test_my_invoices_requires_login(api):
+    assert api.get("/v1/me/invoices").status_code == 401
+
+
 # ---------------------------------------------------------------------------
 # Test 5 : mark_invoice_paid (contrat avec le webhook de P4)
 # ---------------------------------------------------------------------------

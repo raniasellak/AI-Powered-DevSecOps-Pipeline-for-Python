@@ -338,6 +338,30 @@ def get_my_history(
     return history
 
 
+@router.get("/me/invoices", response_model=list[HistoryEntry])
+def get_my_invoices(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Retourne toutes les factures du freelance connecté, payées ou en attente
+    (statut porté par mission.status), de la plus récente à la plus ancienne.
+    Filtré sur l'utilisateur du jeton : aucun identifiant à fournir (pas d'IDOR).
+    """
+    rows = (
+        db.query(Mission, Invoice, BlockchainProof)
+        .join(Invoice, Invoice.mission_id == Mission.id)
+        .outerjoin(BlockchainProof, BlockchainProof.invoice_id == Invoice.id)
+        .filter(Mission.freelance_id == current_user.id)
+        .order_by(Invoice.created_at.desc(), Invoice.number.desc())
+        .all()
+    )
+    return [
+        HistoryEntry(mission=mission, invoice=invoice, blockchain_proof=proof)
+        for mission, invoice, proof in rows
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Journal d'audit (admin uniquement)
 # ---------------------------------------------------------------------------

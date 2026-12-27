@@ -1,159 +1,143 @@
 import 'package:flutter/material.dart';
-import '../services/api_service.dart';
 
-/// Écran P3 — Page de paiement par lien signé à usage unique.
-/// Ne consomme PAS le lien à l'ouverture : l'action POST /v1/pay/{token}
-/// n'est exécutée que lorsque l'utilisateur confirme explicitement.
+import '../services/api_service.dart';
+import '../theme/app_theme.dart';
+import '../utils/format.dart';
+import '../widgets/ip_widgets.dart';
+import '../widgets/status_chip.dart';
+
+/// Extrait le jeton d'un lien collé (ou du jeton seul) ; null si non reconnu.
+/// L'adresse du lien est ignorée : l'app n'appelle que sa propre API.
+String? extractPayToken(String input) => RegExp(
+        r'(?:^|/pay/)([0-9a-f]{32}\.\d+\.[A-Za-z0-9_-]+\.[0-9a-f]{64})$')
+    .firstMatch(input.trim())
+    ?.group(1);
+
+/// Écran P3 — Le payeur utilise son lien signé (aucun compte nécessaire).
+///
+/// Utiliser le lien ne paie pas la facture : elle ne passe à « payée »
+/// qu'après le webhook signé du prestataire de paiement (docs/contrat.md).
 class PayLinkScreen extends StatefulWidget {
-  final String? token;
-  const PayLinkScreen({super.key, this.token});
+  final ApiService api;
+  const PayLinkScreen({super.key, this.api = const ApiService()});
 
   @override
   State<PayLinkScreen> createState() => _PayLinkScreenState();
 }
 
 class _PayLinkScreenState extends State<PayLinkScreen> {
-  final _api = const ApiService();
-  String? _token;
+  final _formKey = GlobalKey<FormState>();
+  final _link = TextEditingController();
   Map<String, dynamic>? _invoice;
   bool _loading = false;
   String? _error;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _token ??= widget.token ?? (ModalRoute.of(context)?.settings.arguments as String?);
+  void dispose() {
+    _link.dispose();
+    super.dispose();
   }
 
-  Future<void> _consumeToken() async {
-    final token = _token;
-    if (token == null || token.isEmpty) {
-      setState(() => _error = 'Lien invalide (token manquant).');
-      return;
-    }
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _submit() async {
+    if (_loading || !_formKey.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    setState(() { _loading = true; _error = null; });
     try {
-      final res = await _api.consumePayLink(token);
-      if (!mounted) return;
-      setState(() => _invoice = res);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _error = _friendlyError(e.toString()));
+      final invoice =
+          await widget.api.consumePayLink(extractPayToken(_link.text)!);
+      if (mounted) setState(() => _invoice = invoice);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Serveur injoignable. Vérifiez la connexion.');
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  String _friendlyError(String raw) {
-    if (raw.contains('expiré')) return 'Ce lien de paiement a expiré.';
-    if (raw.contains('utilisé')) return 'Ce lien a déjà été utilisé.';
-    if (raw.contains('invalide')) return 'Lien invalide.';
-    return raw.replaceFirst('Exception: ', '');
-  }
-
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Paiement de facture')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? _ErrorView(message: _error!)
-              : _invoice != null
-                  ? _SuccessView(invoice: _invoice!)
-                  : _ConfirmView(hasToken: _token != null && _token!.isNotEmpty, onConfirm: _consumeToken),
-    );
-  }
-}
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: AppTheme.scaffoldBg(context),
+        appBar: AppBar(title: const Text('Payer une facture')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [_invoice == null ? _form() : _result(_invoice!)],
+        ),
+      );
 
-class _ConfirmView extends StatelessWidget {
-  final bool hasToken;
-  final VoidCallback onConfirm;
-  const _ConfirmView({required this.hasToken, required this.onConfirm});
+  Widget _form() => IPCard(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Collez le lien de paiement reçu. Il ne peut être utilisé '
+                'qu\'une seule fois.',
+                style: TextStyle(
+                    fontSize: 14, color: AppTheme.textMutedColor(context)),
+              ),
+              const SizedBox(height: 16),
+              IPTextField(
+                controller: _link,
+                label: 'Lien de paiement',
+                icon: Icons.link,
+                keyboardType: TextInputType.url,
+                validator: (v) => extractPayToken(v ?? '') == null
+                    ? 'Ce lien n\'est pas un lien de paiement InvoicePay'
+                    : null,
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 14),
+                ErrorBanner(_error!),
+              ],
+              const SizedBox(height: 20),
+              IPButton(
+                onPressed: _loading ? null : _submit,
+                child: Text(_loading ? 'Vérification…' : 'Utiliser ce lien',
+                    style: const TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+        ),
+      );
 
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(24),
+  Widget _result(Map<String, dynamic> invoice) {
+    final ht = (invoice['amount'] as num).toDouble();
+    final tax = (ht * (invoice['tax_rate'] as num) * 100).round() / 100;
+    return IPCard(
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.lock, size: 64, color: Color(0xFF1A73E8)),
+          Row(children: [
+            Expanded(
+              child: Text(invoice['number'] as String,
+                  style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.textColor(context))),
+            ),
+            const StatusChip(label: 'En attente', status: 'invoiced'),
+          ]),
+          const SizedBox(height: 16),
+          Text('${formatMad(ht + tax)} TTC',
+              style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.textColor(context))),
           const SizedBox(height: 16),
           Text(
-            hasToken
-                ? 'Confirmez pour valider ce lien de paiement à usage unique.'
-                : 'Aucun token de paiement fourni dans ce lien.',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 16),
+            'Lien valide. La facture n\'est pas encore payée : elle le sera '
+            'quand le prestataire de paiement aura confirmé le règlement.',
+            style: TextStyle(
+                fontSize: 14,
+                height: 1.5,
+                color: AppTheme.textMutedColor(context)),
           ),
-          const SizedBox(height: 24),
-          if (hasToken)
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: onConfirm,
-                icon: const Icon(Icons.check_circle_outline),
-                label: const Text('Confirmer & valider le lien'),
-                style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-              ),
-            ),
         ],
-      ),
-    );
-  }
-}
-
-class _SuccessView extends StatelessWidget {
-  final Map<String, dynamic> invoice;
-  const _SuccessView({required this.invoice});
-
-  @override
-  Widget build(BuildContext context) {
-    final number = (invoice['number'] as String?) ?? '—';
-    final ht = (invoice['amount'] as num?)?.toDouble() ?? 0;
-    final taxRate = (invoice['tax_rate'] as num?)?.toDouble() ?? 0.20;
-    final ttc = ht * (1 + taxRate);
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.check_circle, size: 80, color: Colors.green),
-            const SizedBox(height: 16),
-            Text('Lien validé — $number',
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            Text('Montant TTC : ${ttc.toStringAsFixed(2)} MAD'),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ErrorView extends StatelessWidget {
-  final String message;
-  const _ErrorView({required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.link_off, size: 64, color: Colors.red),
-            const SizedBox(height: 16),
-            Text(message, style: const TextStyle(fontSize: 18), textAlign: TextAlign.center),
-          ],
-        ),
       ),
     );
   }
