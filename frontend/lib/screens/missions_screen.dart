@@ -125,6 +125,9 @@ class _MissionsScreenState extends State<MissionsScreen> {
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Montant : ${payment['amount']} ${payment['currency']}',
               style: const TextStyle(fontWeight: FontWeight.w700)),
+          if (payment['currency'] != 'MAD')
+            const Text('Total TTC de la facture, converti des dirhams au taux fixe de démonstration.',
+                style: TextStyle(fontSize: 12)),
           const SizedBox(height: 10),
           ..._fraudInfo(payment),
           const SizedBox(height: 10),

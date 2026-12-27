@@ -35,6 +35,7 @@ class FakePayPal:
         self.order_status = None
         self.status_checks = []
         self.captures = []
+        self.on_create = None
 
     def get_order_status(self, *, order_id):
         if self.down:
@@ -49,6 +50,9 @@ class FakePayPal:
         if self.down:
             raise paypal_client.PayPalError("PayPal injoignable")
         self.calls.append(kwargs)
+        if self.on_create:
+            # simule une autre requete qui agit pendant l'appel a PayPal
+            self.on_create()
         return paypal_client.PayPalOrder(
             id=f"ORDER-{len(self.calls)}",
             approve_url=f"https://sandbox.paypal.test/approve/{len(self.calls)}",
@@ -124,6 +128,13 @@ def world(client):
         }
 
 
+def _charged(ht: Decimal) -> Decimal:
+    """Montant attendu chez PayPal : TTC (TVA 20 %) converti au taux fixe."""
+    return (ht * Decimal("1.20") * settings.payment_exchange_rate).quantize(
+        Decimal("0.01")
+    )
+
+
 def _pay(client, world, who="finance", **kwargs):
     return client.post(
         f"/missions/{world['mission']}/pay", headers=world[who], **kwargs
@@ -150,17 +161,41 @@ def test_finance_paie_la_mission(client, world, paypal):
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["status"] == "pending"
-    assert Decimal(body["amount"]) == Decimal("1800.00")
+    # 1800.00 MAD HT -> 2160.00 MAD TTC -> 200.02 EUR au taux par defaut
+    assert Decimal(body["amount"]) == _charged(Decimal("1800.00")) == Decimal("200.02")
     assert body["currency"] == settings.payment_currency
     assert body["approve_url"] == "https://sandbox.paypal.test/approve/1"
-    assert paypal.calls[0]["amount"] == Decimal("1800.00")
+    assert paypal.calls[0]["amount"] == Decimal("200.02")
+    assert paypal.calls[0]["currency"] == "EUR"
 
 
 def test_montant_envoye_par_le_navigateur_ignore(client, world, paypal):
     r = _pay(client, world, json={"amount": "1.00", "currency": "USD"})
     assert r.status_code == 201
-    assert Decimal(r.json()["amount"]) == Decimal("1800.00")
-    assert paypal.calls[0]["amount"] == Decimal("1800.00")
+    assert Decimal(r.json()["amount"]) == _charged(Decimal("1800.00"))
+    assert paypal.calls[0]["amount"] == _charged(Decimal("1800.00"))
+
+
+def test_montant_ttc_converti_en_euros(client, world, paypal):
+    # Exemple de la relecture : 750,50 MAD HT = 900,60 MAD TTC sur le PDF
+    _update_mission(world, amount=Decimal("750.50"))
+    r = _pay(client, world)
+    assert r.status_code == 201
+    expected = (Decimal("900.60") * settings.payment_exchange_rate).quantize(
+        Decimal("0.01")
+    )
+    assert Decimal(r.json()["amount"]) == expected == Decimal("83.40")
+    assert paypal.calls[0]["currency"] == "EUR"
+
+
+def test_taux_de_change_reglable(client, world, paypal, monkeypatch):
+    monkeypatch.setattr(settings, "payment_exchange_rate", Decimal("0.1"))
+    assert Decimal(_pay(client, world).json()["amount"]) == Decimal("216.00")
+
+
+def test_sans_conversion_si_meme_devise(client, world, paypal, monkeypatch):
+    monkeypatch.setattr(settings, "payment_currency", "MAD")
+    assert Decimal(_pay(client, world).json()["amount"]) == Decimal("2160.00")
 
 
 def test_double_clic_un_seul_paiement(client, world, paypal):
@@ -324,13 +359,42 @@ def test_commande_annulee_chez_paypal_remplacee(client, world, paypal):
     assert _statuses(world) == [PAYMENT_FAILED, "pending"]
 
 
-def test_paiement_sans_lien_recree_tout_de_suite(client, world, paypal):
+def test_double_clic_pendant_la_creation_aucune_deuxieme_commande(
+    client, world, paypal
+):
+    # 1er clic : paiement enregistre, commande PayPal encore en creation
     _pay(client, world)
     _age_payment(world, hours=0, approve_url=None, paypal_order_id=None)
+    r = _pay(client, world)
+    assert r.status_code == 409
+    assert "en cours de creation" in r.json()["detail"]
+    assert len(paypal.calls) == 1  # pas de deuxieme commande
+    assert _statuses(world) == ["pending"]
+
+
+def test_paiement_reste_sans_lien_recree_apres_delai(client, world, paypal):
+    _pay(client, world)
+    # sans lien depuis 5 minutes : la creation a echoue (serveur arrete...)
+    _age_payment(world, hours=5 / 60, approve_url=None, paypal_order_id=None)
     r = _pay(client, world)
     assert r.status_code == 201
     assert paypal.status_checks == []  # aucune commande PayPal a verifier
     assert len(paypal.calls) == 2
+
+
+def test_paiement_remplace_pendant_sa_creation_lien_non_renvoye(client, world, paypal):
+    def autre_requete_remplace():
+        with SessionLocal() as db:
+            db.query(Payment).filter_by(mission_id=uuid.UUID(world["mission"])).update(
+                {"status": PAYMENT_FAILED}
+            )
+            db.commit()
+
+    paypal.on_create = autre_requete_remplace
+    r = _pay(client, world)
+    assert r.status_code == 409
+    assert "remplace" in r.json()["detail"]
+    assert "approve_url" not in r.json()
 
 
 def test_commande_validee_encaissee_sans_doublon(client, world, paypal):
@@ -398,7 +462,7 @@ def test_gros_montant_avec_deuxieme_accord_paye(client, world, paypal):
     r = _second_approval(client, world)
     assert r.status_code == 201, r.text
     assert _pay(client, world).status_code == 201
-    assert paypal.calls[0]["amount"] == BIG_AMOUNT
+    assert paypal.calls[0]["amount"] == _charged(BIG_AMOUNT)
 
 
 def test_meme_personne_ne_donne_pas_les_deux_accords(client, world, paypal):

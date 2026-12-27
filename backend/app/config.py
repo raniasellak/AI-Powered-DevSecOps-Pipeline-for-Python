@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     # Developer Dashboard > app > Webhooks : sert a verifier les signatures
     paypal_webhook_id: str = ""
     payment_currency: str = "EUR"  # PayPal ne prend pas le MAD
+    # Devise des factures (P3) et taux fixe vers payment_currency : PayPal
+    # sandbox ne gere pas le MAD. Taux de demonstration, a remplacer par un
+    # taux du jour en production.
+    invoice_currency: str = "MAD"
+    payment_exchange_rate: Decimal = Decimal("0.0926")  # 1 MAD = 0,0926 EUR
     payment_return_url: str = "http://localhost:3000/?paiement=ok"
     payment_cancel_url: str = "http://localhost:3000/?paiement=annule"
     # A partir de ce montant, un 2e membre finance doit approuver (4 yeux)

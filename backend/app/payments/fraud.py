@@ -70,7 +70,9 @@ def score_payment(db: Session, mission: Mission) -> FraudResult:
         models.Payment.status == models.PAYMENT_CAPTURED
     )
 
-    amounts = db.scalars(captured.with_only_columns(models.Payment.amount)).all()
+    # Montants des missions (HT, en MAD) : meme unite que mission.amount, alors
+    # que Payment.amount est le TTC converti en devise PayPal
+    amounts = db.scalars(captured.with_only_columns(Mission.amount)).all()
     if len(amounts) >= MIN_HISTORY:
         average = sum(amounts) / len(amounts)
         if mission.amount >= UNUSUAL_FACTOR * average:

@@ -16,7 +16,7 @@ import json
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import (
     APIRouter,
@@ -92,13 +92,38 @@ def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
-def _is_stale(payment: models.Payment) -> bool:
-    """Paiement en attente sans lien PayPal, ou plus vieux que la duree de vie
-    d'une commande PayPal non validee."""
-    if payment.approve_url is None or payment.paypal_order_id is None:
-        return True
+# Une commande se cree en quelques secondes (delai PayPal : 10 s par appel)
+PAYMENT_CREATION_GRACE = timedelta(minutes=2)
+ACTIVE, CREATING, STALE = "active", "creating", "stale"
+
+
+def _pending_state(payment: models.Payment) -> str:
+    """Etat d'un paiement en attente :
+    - CREATING : pas encore de lien, commande PayPal en cours de creation ;
+    - STALE : sans lien depuis trop longtemps, ou plus vieux que la duree de
+      vie d'une commande PayPal non validee ;
+    - ACTIVE : lien encore valable (double clic -> meme paiement).
+    """
     age = datetime.now(UTC) - _aware(payment.created_at)
-    return age > timedelta(minutes=settings.payment_pending_ttl_minutes)
+    if payment.approve_url is None or payment.paypal_order_id is None:
+        return CREATING if age < PAYMENT_CREATION_GRACE else STALE
+    if age > timedelta(minutes=settings.payment_pending_ttl_minutes):
+        return STALE
+    return ACTIVE
+
+
+def _other_captured(db: Session, payment: models.Payment) -> bool:
+    """Un autre paiement de la meme mission est-il deja encaisse ?"""
+    return (
+        db.scalar(
+            select(models.Payment.id).where(
+                models.Payment.mission_id == payment.mission_id,
+                models.Payment.id != payment.id,
+                models.Payment.status == models.PAYMENT_CAPTURED,
+            )
+        )
+        is not None
+    )
 
 
 def _release_stale(db: Session, payment: models.Payment) -> None:
@@ -109,6 +134,18 @@ def _release_stale(db: Session, payment: models.Payment) -> None:
     - commande deja encaissee : 409, le webhook va confirmer ;
     - commande inconnue ou expiree : le paiement passe a « failed ».
     """
+    # Verrou sur la ligne (le webhook prend le meme) puis statut relu : si le
+    # payeur a valide pendant ce temps, le webhook a la main et on ne touche a rien
+    payment = db.scalar(
+        select(models.Payment)
+        .where(models.Payment.id == payment.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if payment.status == models.PAYMENT_CAPTURED:
+        raise _conflict("Mission deja payee.")
+    if payment.status != models.PAYMENT_PENDING:
+        return  # deja remplace par une autre requete
     if payment.paypal_order_id is not None:
         try:
             order_status = paypal_client.get_order_status(
@@ -128,6 +165,20 @@ def _release_stale(db: Session, payment: models.Payment) -> None:
     logger.info("Paiement %s abandonne : nouvelle commande PayPal", payment.id)
     payment.status = models.PAYMENT_FAILED
     db.commit()
+
+
+CENT = Decimal("0.01")
+
+
+def amount_to_charge(invoice: Invoice) -> Decimal:
+    """Montant envoye a PayPal : le TTC de la facture (comme sur le PDF),
+    converti de la devise des factures vers celle du paiement au taux fixe."""
+    ttc = (Decimal(invoice.amount) * (1 + Decimal(invoice.tax_rate))).quantize(
+        CENT, rounding=ROUND_HALF_UP
+    )
+    if settings.invoice_currency == settings.payment_currency:
+        return ttc
+    return (ttc * settings.payment_exchange_rate).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def _open_payment(db: Session, mission_id: uuid.UUID) -> models.Payment | None:
@@ -194,11 +245,17 @@ def pay_mission(
         existing is not None and existing.status == models.PAYMENT_CAPTURED
     ):
         raise _conflict("Mission deja payee.")
-    if existing is not None and not _is_stale(existing):
+    state = _pending_state(existing) if existing is not None else None
+    if state == ACTIVE:
         # Double clic ou nouvel essai : meme paiement, aucun second debit
         response.status_code = status.HTTP_200_OK
         return existing
-    if existing is not None:
+    if state == CREATING:
+        # Double clic pendant la creation : surtout pas de deuxieme commande
+        raise _conflict(
+            "Paiement en cours de creation, reessayez dans quelques secondes."
+        )
+    if state == STALE:
         # Paiement abandonne (PayPal ferme sans valider) : on en recree un
         _release_stale(db, existing)
     invoice = _invoice_for(db, mission.id)
@@ -211,8 +268,8 @@ def pay_mission(
 
     payment = models.Payment(
         mission_id=mission.id,
-        # Montant de la facture (P3), copie et fige depuis la mission
-        amount=Decimal(invoice.amount),
+        # TTC de la facture (P3), converti en devise PayPal, puis fige
+        amount=amount_to_charge(invoice),
         currency=settings.payment_currency,
         idempotency_key=uuid.uuid4().hex,
         created_by_id=user.id,
@@ -245,9 +302,14 @@ def pay_mission(
             status.HTTP_502_BAD_GATEWAY, "Service de paiement indisponible."
         )
 
+    db.refresh(payment)
     payment.paypal_order_id = order.id
     payment.approve_url = order.approve_url
     db.commit()
+    if payment.status != models.PAYMENT_PENDING:
+        # Remplace pendant la creation de la commande : son lien n'est plus suivi
+        logger.warning("Paiement %s remplace pendant sa creation", payment.id)
+        raise _conflict("Paiement remplace entre-temps, reessayez.")
     db.refresh(payment)
     return payment
 
@@ -292,8 +354,12 @@ def _check_recent(transmission_time: str) -> None:
 def _payment_for_order(db: Session, order_id: str | None) -> models.Payment | None:
     if not order_id:
         return None
+    # Meme verrou que _release_stale : un webhook et un remplacement de
+    # paiement ne traitent jamais la meme ligne en meme temps
     return db.scalar(
-        select(models.Payment).where(models.Payment.paypal_order_id == order_id)
+        select(models.Payment)
+        .where(models.Payment.paypal_order_id == order_id)
+        .with_for_update()
     )
 
 
@@ -307,6 +373,12 @@ def _on_order_approved(db: Session, resource: dict) -> None:
     """Le payeur a valide : on encaisse (la confirmation suit par webhook)."""
     payment = _payment_for_order(db, resource.get("id"))
     if payment is None or payment.status != models.PAYMENT_PENDING:
+        # Paiement remplace ou deja traite : on n'encaisse jamais
+        return
+    if _other_captured(db, payment):
+        # La mission est deja payee par un autre paiement : pas de second debit
+        logger.warning("Commande %s validee apres paiement : non encaissee", payment.id)
+        payment.status = models.PAYMENT_FAILED
         return
     # Cle distincte de la creation : une capture rejouee n'encaisse qu'une fois
     paypal_client.capture_order(
@@ -318,8 +390,30 @@ def _on_order_approved(db: Session, resource: dict) -> None:
 def _on_capture_completed(db: Session, resource: dict) -> uuid.UUID | None:
     """Retourne l'id du paiement encaisse (pour le recu), sinon None."""
     payment = _payment_for_order(db, _capture_order_id(resource))
-    if payment is None or payment.status != models.PAYMENT_PENDING:
+    if payment is None or payment.status == models.PAYMENT_CAPTURED:
         return None
+    if payment.status != models.PAYMENT_PENDING:
+        # Paiement remplace, mais le payeur avait valide l'ancienne commande :
+        # l'argent est encaisse, il ne faut pas l'ignorer
+        if _other_captured(db, payment):
+            logger.error(
+                "Double encaissement pour la mission %s (paiement %s) : "
+                "remboursement manuel necessaire",
+                payment.mission_id,
+                payment.id,
+            )
+            return None
+        for other in db.scalars(
+            select(models.Payment).where(
+                models.Payment.mission_id == payment.mission_id,
+                models.Payment.id != payment.id,
+                models.Payment.status == models.PAYMENT_PENDING,
+            )
+        ):
+            # Le paiement plus recent ne doit plus pouvoir etre encaisse
+            other.status = models.PAYMENT_FAILED
+        db.flush()
+        payment.status = models.PAYMENT_PENDING
     amount = resource.get("amount") or {}
     try:
         paid = Decimal(amount.get("value", ""))
