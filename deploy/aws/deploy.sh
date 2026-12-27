@@ -38,6 +38,23 @@ if [ ! -f "$ENV_FILE" ]; then
   echo "Secrets generes pour $ENVIRONMENT"
 fi
 
+# Reglages de l'application (PayPal sandbox, SMTP...) : parametres SSM
+# /invoicepay/<environnement>/<NOM> (SecureString), reecrits a chaque
+# deploiement. Un parametre absent = valeur par defaut de config.py.
+APP_ENV_FILE="$ROOT/env/$ENVIRONMENT.app.env"
+region_imds() {
+  local t
+  t=$(curl -fsS -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 60")
+  curl -fsS -H "X-aws-ec2-metadata-token: $t" http://169.254.169.254/latest/meta-data/placement/region
+}
+aws ssm get-parameters-by-path --region "$(region_imds)" --path "/invoicepay/$ENVIRONMENT" \
+  --with-decryption --query 'Parameters[].[Name,Value]' --output text \
+  | while IFS=$'\t' read -r name value; do
+      [ -n "$name" ] && printf '%s=%s\n' "${name##*/}" "$value"
+    done > "$APP_ENV_FILE.tmp"
+mv "$APP_ENV_FILE.tmp" "$APP_ENV_FILE"
+echo "Reglages application : $(wc -l < "$APP_ENV_FILE") parametre(s) SSM pour $ENVIRONMENT"
+
 # Noms d'hote HTTPS : <prefixe>.<ip-avec-tirets>.sslip.io (aucun domaine a acheter).
 # Pour un vrai domaine, modifier proxy.env sur l'instance.
 if [ ! -f "$PROXY_ENV" ]; then
@@ -59,7 +76,11 @@ aws ecr get-login-password --region "$region" \
   | docker login --username AWS --password-stdin "$registry" > /dev/null
 docker pull --quiet "$IMAGE"
 
-export API_IMAGE="$IMAGE" APP_VERSION="$VERSION" API_PORT
+# Adresse publique de cet environnement (liens des e-mails, retour PayPal)
+host_var="$( [ "$ENVIRONMENT" = staging ] && echo STAGING_HOST || echo PRODUCTION_HOST )"
+PUBLIC_URL="https://$(sed -n "s/^$host_var=//p" "$PROXY_ENV")"
+
+export API_IMAGE="$IMAGE" APP_VERSION="$VERSION" API_PORT PUBLIC_URL APP_ENV_FILE
 export BACKUP_DIR="$ROOT/backups/$ENVIRONMENT"
 install -d -m 700 "$BACKUP_DIR"
 compose=(docker compose -p "invoicepay-$ENVIRONMENT" -f "$HERE/docker-compose.aws.yml" --env-file "$ENV_FILE")
@@ -68,6 +89,11 @@ compose=(docker compose -p "invoicepay-$ENVIRONMENT" -f "$HERE/docker-compose.aw
 if [ -n "$("${compose[@]}" ps --status running -q db)" ]; then
   echo "Sauvegarde de la base $ENVIRONMENT avant mise a jour"
   "${compose[@]}" run --rm --no-deps --entrypoint sh backup /scripts/backup_db.sh
+  # Mise a niveau du schema sans perte (backend/app/db_migrate.py) avec la
+  # NOUVELLE image ; en cas d'ecart non corrigeable, on s'arrete ici et
+  # l'ancienne version continue de tourner.
+  echo "Mise a niveau du schema de la base $ENVIRONMENT"
+  "${compose[@]}" run --rm --no-deps api python -m app.db_migrate
 fi
 
 # 4. Mise a jour des conteneurs, puis du proxy HTTPS

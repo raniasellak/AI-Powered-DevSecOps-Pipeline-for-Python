@@ -152,6 +152,19 @@ Resources:
                   - ecr:BatchGetImage
                   - ecr:GetDownloadUrlForLayer
                 Resource: !GetAtt ApiRepository.Arn
+        # Reglages de l'application (identifiants PayPal sandbox, SMTP...) :
+        # parametres SecureString /invoicepay/<environnement>/<NOM>, lus par
+        # deploy.sh au deploiement. Ni dans Git, ni dans GitHub.
+        - PolicyName: read-app-settings
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ssm:GetParametersByPath
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/invoicepay/staging
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/invoicepay/production
 
   InstanceProfile:
     Type: AWS::IAM::InstanceProfile

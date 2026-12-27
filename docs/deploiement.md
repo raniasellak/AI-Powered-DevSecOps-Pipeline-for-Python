@@ -57,7 +57,8 @@ AWS et les réglages GitHub.
    **alerte de budget** à 1 $ (*Billing → Budgets → Create budget → Zero
    spend budget*) pour être prévenu au moindre coût.
 2. **Région** : en haut à droite de la console, choisir
-   **Europe (Paris) eu-west-3** (ou une autre, mais la même partout).
+   la région du projet AWS (pour InvoicePay : **Europe (Stockholm)
+   eu-north-1**, imposée par la « nouvelle expérience » AWS).
 3. **Créer l'infrastructure** : *CloudFormation → Create stack → With new
    resources* → *Upload a template file* → `deploy/aws/cloudformation.yaml`.
    - Stack name : `invoicepay`
@@ -67,26 +68,68 @@ AWS et les réglages GitHub.
    - laisser le reste par défaut, cocher *I acknowledge that AWS
      CloudFormation might create IAM resources with custom names*, créer.
    - Attendre `CREATE_COMPLETE` (~3 min), puis ouvrir l'onglet **Outputs**.
-4. **GitHub → Settings → Secrets and variables → Actions → Variables**
-   (onglet *Variables*, pas *Secrets* : ce ne sont pas des secrets) :
+4. **Valeurs pour GitHub** : celles de l'onglet **Outputs** sont déjà
+   écrites comme valeurs par défaut dans `.github/workflows/p3-devsecops.yml`
+   (ce ne sont pas des secrets). Pour une autre stack, créer des variables
+   GitHub du même nom (*Settings → Secrets and variables → Actions →
+   Variables*) : `AWS_REGION`, `AWS_ROLE_ARN`, `ECR_REPOSITORY`,
+   `EC2_INSTANCE_ID`, `STAGING_URL`, `PRODUCTION_URL`. Elles remplacent les
+   valeurs par défaut sans modifier le workflow.
+5. (Conseillé, admin du dépôt) **Settings → Environments → production** :
+   cocher **Required reviewers** pour valider chaque mise en production.
+6. **Pousser sur `main`** : les jobs **Deploy to Staging (AWS)** puis
+   **Deploy to Production (AWS)** doivent finir au vert, avec les liens HTTPS
+   dans le résumé du run.
 
-   | Variable | Valeur |
-   |---|---|
-   | `AWS_REGION` | `eu-west-3` |
-   | `AWS_ROLE_ARN` | Output `AwsRoleArn` |
-   | `ECR_REPOSITORY` | Output `EcrRepository` (`invoicepay-api`) |
-   | `EC2_INSTANCE_ID` | Output `Ec2InstanceId` |
+### Mettre à jour la stack sans remplacer la machine
 
-5. **GitHub → Settings → Environments** :
-   - `staging` : variable `STAGING_URL` = Output `StagingUrl` ;
-   - `production` : variable `PRODUCTION_URL` = Output `ProductionUrl`,
-     et cocher **Required reviewers** (s'ajouter) pour valider chaque mise
-     en production.
-6. **Pousser un commit** : le job **Deploy to Staging (AWS)** doit finir au
-   vert avec le lien HTTPS du staging dans le résumé du run.
+`LatestAmiId` suit la dernière Amazon Linux : si une nouvelle image est sortie
+depuis la création, une mise à jour de la stack **remplace l'instance EC2**
+(nouvel identifiant, bases et sauvegardes locales perdues ; l'adresse IP
+fixe est conservée). Pour une mise à jour qui garde la machine, repasser
+l'image actuelle :
 
-Tant que `AWS_ROLE_ARN` n'existe pas, le job affiche une note et se termine
-sans déployer : la pipeline reste verte.
+```powershell
+aws cloudformation deploy --profile invoicepay --region eu-north-1 --stack-name invoicepay `
+  --template-file deploy/aws/cloudformation.yaml --capabilities CAPABILITY_NAMED_IAM `
+  --parameter-overrides VpcId=<vpc> LatestAmiId=<ImageId de l'instance actuelle>
+```
+
+Après un remplacement, mettre à jour `EC2_INSTANCE_ID` (Output
+`Ec2InstanceId`) dans le workflow ou dans une variable GitHub.
+
+## Réglages de l'application (PayPal sandbox, SMTP…)
+
+Ils ne sont ni dans Git ni dans GitHub : ce sont des paramètres
+**SecureString** de AWS Systems Manager, nommés
+`/invoicepay/<staging|production>/<NOM>`, avec `<NOM>` le nom de la variable
+d'environnement lue par `backend/app/config.py`. `deploy.sh` les relit à
+chaque déploiement ; un paramètre absent garde la valeur par défaut.
+
+```powershell
+aws ssm put-parameter --profile invoicepay --region eu-north-1 --type SecureString `
+  --name /invoicepay/staging/PAYPAL_CLIENT_ID --value "<valeur>"
+```
+
+À créer pour PayPal : `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`,
+`PAYPAL_WEBHOOK_ID` (identifiants **sandbox**), et éventuellement
+`PAYMENT_RETURN_URL` / `PAYMENT_CANCEL_URL`. `FRONTEND_URL` est posée
+automatiquement avec l'adresse HTTPS de l'environnement. Puis relancer le
+déploiement (re-run du job).
+
+## Mise à niveau de la base
+
+Le projet n'a pas de migrations : au démarrage, l'API crée les tables qui
+manquent, mais ne modifie pas une table existante. Avant chaque déploiement,
+`deploy.sh` sauvegarde la base puis lance `python -m app.db_migrate` avec la
+nouvelle image : il ajoute les tables, index et colonnes manquants et rend
+facultatives les anciennes colonnes obligatoires devenues inutiles, **sans
+rien supprimer**. S'il trouve un écart qu'il ne sait pas corriger sans
+risque, il s'arrête et l'ancienne version reste en ligne.
+
+Testé sur une base créée par l'ancienne version (avec un compte) : 16
+modifications appliquées, le compte existant est conservé, l'inscription
+répond 201, un second passage ne change plus rien.
 
 ## Vérifier à la main
 
