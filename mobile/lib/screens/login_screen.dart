@@ -134,6 +134,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 label: 'Email address',
                 icon: Icons.email_outlined,
                 keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
                 validator: validateEmail,
               ),
               const SizedBox(height: 14),
@@ -142,6 +143,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 label: 'Password',
                 validator: (v) =>
                     (v == null || v.isEmpty) ? 'Password required' : null,
+                onSubmitted: _submit,
               ),
               if (_error != null) ...[
                 const SizedBox(height: 14),
