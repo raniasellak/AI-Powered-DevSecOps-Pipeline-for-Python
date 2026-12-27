@@ -149,10 +149,12 @@ class IPTextField extends StatelessWidget {
   final int? maxLength;
   final List<TextInputFormatter>? inputFormatters;
   final String? hint;
+  final void Function(String)? onSubmitted;
 
   const IPTextField({super.key, required this.controller, required this.label,
       required this.icon, this.obscure = false, this.suffix, this.keyboardType,
-      this.validator, this.onChanged, this.maxLength, this.inputFormatters, this.hint});
+      this.validator, this.onChanged, this.maxLength, this.inputFormatters, this.hint,
+      this.onSubmitted});
 
   @override
   Widget build(BuildContext context) {
@@ -167,6 +169,7 @@ class IPTextField extends StatelessWidget {
       keyboardType: keyboardType,
       maxLength: maxLength,
       onChanged: onChanged,
+      onFieldSubmitted: onSubmitted,
       inputFormatters: inputFormatters,
       style: TextStyle(color: txtColor, fontSize: 14, fontFamily: 'Inter'),
       decoration: InputDecoration(

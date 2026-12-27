@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'theme/app_theme.dart';
-import 'screens/home_screen.dart';
+import 'screens/startup_screen.dart';
 import 'screens/verify_email_screen.dart';
 import 'screens/reset_password_screen.dart';
 
@@ -17,7 +17,7 @@ void main() {
 
 /// Parse URL parameters to handle email verify / password reset links
 Widget _resolveInitialScreen() {
-  if (!kIsWeb) return const HomeScreen();
+  if (!kIsWeb) return const StartupScreen();
   try {
     final uri = Uri.base; // URL de la page sur le web
     final path = uri.path;
@@ -30,7 +30,7 @@ Widget _resolveInitialScreen() {
       return ResetPasswordScreen(token: token);
     }
   } catch (_) {}
-  return const HomeScreen();
+  return const StartupScreen();
 }
 
 class InvoicePayApp extends StatelessWidget {

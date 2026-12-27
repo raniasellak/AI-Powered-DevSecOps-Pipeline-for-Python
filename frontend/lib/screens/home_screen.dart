@@ -9,6 +9,7 @@ import 'jobs_screen.dart';
 import 'freelancer_profile_screen.dart';
 import 'categories_screen.dart';
 import 'how_it_works_screen.dart';
+import 'profile_screen.dart' show AppShell;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -111,11 +112,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
                 // Right buttons
                 const ThemeToggleBtn(), const SizedBox(width: 8),
-                TextButton(
-                  onPressed: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const LoginScreen())),
-                  child: Text('Login',
-                      style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.textMutedColor(context), fontSize: 14)),
+                ValueListenableBuilder<bool>(
+                  valueListenable: ApiService.connected,
+                  builder: (context, connected, _) => TextButton(
+                    onPressed: () => Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => connected ? const AppShell() : const LoginScreen())),
+                    child: Text(connected ? 'Mon espace' : 'Login',
+                        style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.textMutedColor(context), fontSize: 14)),
+                  ),
                 ),
                 const SizedBox(width: 8),
                 IPButton(
