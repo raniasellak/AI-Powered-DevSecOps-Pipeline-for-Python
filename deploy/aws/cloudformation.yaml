@@ -20,6 +20,12 @@ Parameters:
     Type: String
     Default: raniasellak/AI-Powered-DevSecOps-Pipeline-for-Python
     Description: Depot GitHub autorise a deployer (proprietaire/nom)
+  GitHubRepositoryWithIds:
+    Type: String
+    Default: raniasellak@196088696/AI-Powered-DevSecOps-Pipeline-for-Python@1413521364
+    Description: >-
+      Meme depot au format du « sub » OIDC avec identifiants
+      (proprietaire@id/nom@id, voir l'API GitHub /repos/<proprietaire>/<nom>)
   GitHubBranch:
     Type: String
     Default: feature/p3-devsecops-pipeline
@@ -92,9 +98,15 @@ Resources:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
                 # seuls les jobs lies aux environnements GitHub staging et
                 # production de ce depot peuvent prendre ce role
+                # GitHub ajoute les identifiants numeriques du proprietaire et
+                # du depot dans le « sub » des depots crees apres le 15/07/2026
+                # (repo:<owner>@<id>/<repo>@<id>:...) : les deux formats sont
+                # acceptes, toujours limites a ce depot et a ces environnements.
                 token.actions.githubusercontent.com:sub:
                   - !Sub repo:${GitHubRepository}:environment:staging
                   - !Sub repo:${GitHubRepository}:environment:production
+                  - !Sub repo:${GitHubRepositoryWithIds}:environment:staging
+                  - !Sub repo:${GitHubRepositoryWithIds}:environment:production
       Policies:
         - PolicyName: push-image-and-deploy
           PolicyDocument:
@@ -152,6 +164,19 @@ Resources:
                   - ecr:BatchGetImage
                   - ecr:GetDownloadUrlForLayer
                 Resource: !GetAtt ApiRepository.Arn
+        # Reglages de l'application (identifiants PayPal sandbox, SMTP...) :
+        # parametres SecureString /invoicepay/<environnement>/<NOM>, lus par
+        # deploy.sh au deploiement. Ni dans Git, ni dans GitHub.
+        - PolicyName: read-app-settings
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ssm:GetParametersByPath
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/invoicepay/staging
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/invoicepay/production
 
   InstanceProfile:
     Type: AWS::IAM::InstanceProfile

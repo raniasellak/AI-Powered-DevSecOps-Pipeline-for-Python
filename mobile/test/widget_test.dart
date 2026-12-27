@@ -36,6 +36,22 @@ void main() {
     expect(await AuthService.getAccessToken(), 'acces');
   });
 
+  testWidgets('touche Entrée du clavier : connexion', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: LoginScreen(
+          auth: AuthService(
+              client: MockClient((_) async => http.Response(
+                  jsonEncode({'access_token': 'a', 'refresh_token': 'r'}),
+                  200)))),
+      routes: {'/profile': (_) => const Scaffold(body: Text('PROFIL'))},
+    ));
+    await tester.enterText(find.byType(TextFormField).first, 'a@example.com');
+    await tester.enterText(find.byType(TextFormField).last, 'mot-de-passe-test');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('PROFIL'), findsOneWidget);
+  });
+
   testWidgets('mauvais mot de passe : message et aucun jeton', (tester) async {
     await login(tester, MockClient((_) async => http.Response('{}', 401)));
     expect(find.text('Identifiants invalides'), findsOneWidget);

@@ -52,6 +52,15 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     }
   }
 
+  static double _ht(Map<String, dynamic> inv) =>
+      (inv['amount'] as num?)?.toDouble() ?? 0;
+
+  /// Montant TTC, avec la TVA arrondie au centime (comme l'app mobile).
+  static double _ttc(Map<String, dynamic> inv) {
+    final rate = (inv['tax_rate'] as num?)?.toDouble() ?? 0;
+    return _ht(inv) + (_ht(inv) * rate * 100).round() / 100;
+  }
+
   String _shortHash(String? hash) {
     if (hash == null || hash.isEmpty) return '—';
     return hash.length > 16 ? '${hash.substring(0, 16)}…' : hash;
@@ -126,10 +135,8 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final total = _invoices.fold<double>(
-      0,
-      (sum, inv) => sum + ((inv['amount'] as num?)?.toDouble() ?? 0),
-    );
+    final totalHt = _invoices.fold<double>(0, (sum, inv) => sum + _ht(inv));
+    final totalTtc = _invoices.fold<double>(0, (sum, inv) => sum + _ttc(inv));
     final paidCount = _invoices.where((i) => i['mission_status'] == 'paid').length;
 
     return Scaffold(
@@ -169,8 +176,11 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               Text('Total facturé', style: TextStyle(fontSize: 12, color: AppTheme.textMutedColor(context))),
                               const SizedBox(height: 4),
-                              Text('${total.toStringAsFixed(2)} MAD',
+                              Text('${totalTtc.toStringAsFixed(2)} MAD TTC',
                                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.primary)),
+                              const SizedBox(height: 2),
+                              Text('${totalHt.toStringAsFixed(2)} MAD HT',
+                                  style: TextStyle(fontSize: 12, color: AppTheme.textMutedColor(context))),
                             ]),
                           ),
                         ),
@@ -206,7 +216,6 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                       else
                         ..._invoices.map((inv) {
                           final isPaid = inv['mission_status'] == 'paid';
-                          final amount = ((inv['amount'] as num?)?.toDouble() ?? 0).toStringAsFixed(2);
                           final currency = (inv['currency'] as String?) ?? 'MAD';
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 12),
@@ -239,8 +248,11 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                                 Text(inv['mission_title'] as String? ?? 'Mission',
                                     style: TextStyle(color: AppTheme.textMutedColor(context), fontSize: 13)),
                                 const SizedBox(height: 6),
-                                Text('$amount $currency  ·  ${_formatDate(inv['created_at'] as String?)}',
+                                Text('${_ttc(inv).toStringAsFixed(2)} $currency TTC',
                                     style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.textColor(context))),
+                                const SizedBox(height: 2),
+                                Text('${_ht(inv).toStringAsFixed(2)} $currency HT  ·  ${_formatDate(inv['created_at'] as String?)}',
+                                    style: TextStyle(fontSize: 12, color: AppTheme.textMutedColor(context))),
                                 const SizedBox(height: 10),
                                 Wrap(spacing: 8, runSpacing: 8, children: [
                                   OutlinedButton.icon(

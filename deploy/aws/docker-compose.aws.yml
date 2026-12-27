@@ -13,10 +13,16 @@ services:
     image: ${API_IMAGE:?API_IMAGE manquante}
     ports:
       - "127.0.0.1:${API_PORT:?}:8000"     # seul Caddy (HTTPS) y accede
+    # Reglages de l'application (PayPal sandbox, SMTP...) lus dans SSM par
+    # deploy.sh ; les valeurs de « environment » ci-dessous restent prioritaires.
+    env_file:
+      - path: ${APP_ENV_FILE:-/dev/null}
+        required: false
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY manquante}
       APP_VERSION: ${APP_VERSION:-dev}     # renvoyee par /health
+      FRONTEND_URL: ${PUBLIC_URL:-http://localhost:8000}
     depends_on:
       db:
         condition: service_healthy
@@ -28,7 +34,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    mem_limit: 256m
+    mem_limit: 384m
     networks:
       - backend
 
