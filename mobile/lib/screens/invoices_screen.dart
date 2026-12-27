@@ -67,11 +67,11 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
         children: [
           Row(children: [
             Expanded(
-                child: _summary('Encaissé', _sum(true),
+                child: _summary('Encaissé TTC', _sum(true),
                     Icons.check_circle_outline, AppTheme.success)),
             const SizedBox(width: 12),
             Expanded(
-                child: _summary('En attente', _sum(false),
+                child: _summary('En attente TTC', _sum(false),
                     Icons.hourglass_empty, AppTheme.warning)),
           ]),
           const SizedBox(height: 20),

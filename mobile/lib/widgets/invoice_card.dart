@@ -55,6 +55,9 @@ class InvoiceCard extends StatelessWidget {
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                       color: AppTheme.textColor(context))),
+              Text('${formatMad(invoice.amount)} HT',
+                  style: TextStyle(
+                      fontSize: 12, color: AppTheme.textMutedColor(context))),
               if (invoice.canCreatePayLink) ...[
                 const SizedBox(height: 12),
                 IPButton(

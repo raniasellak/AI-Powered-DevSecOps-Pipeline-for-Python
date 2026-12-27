@@ -288,7 +288,7 @@ class _HomeConnectedScreenState extends State<HomeConnectedScreen> {
                   style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppTheme.primary)),
             ),
             const Spacer(),
-            Text('\$${o['budget'] ?? '—'}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.primary)),
+            Text('${o['budget'] ?? '—'} MAD', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.primary)),
           ]),
           const SizedBox(height: 8),
           Text(o['title'] as String? ?? '', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: txt)),

@@ -64,7 +64,9 @@ void main() {
   testWidgets('facture en attente : le bouton crée un lien', (tester) async {
     final calls = await pump(tester, [entry('A', 'invoiced')]);
     expect(calls, ['GET /v1/me/invoices']);
-    expect(find.text('En attente'), findsNWidgets(2)); // résumé + pastille
+    expect(find.text('En attente'), findsOneWidget); // pastille
+    expect(find.text('2 400,00 MAD TTC'), findsOneWidget);
+    expect(find.text('2 000,00 MAD HT'), findsOneWidget);
     await tester.tap(find.text('Lien de paiement'));
     await tester.pumpAndSettle();
     expect(calls.last, 'POST /v1/invoices/id-A/pay-link');
