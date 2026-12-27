@@ -26,7 +26,7 @@ déploiement s'arrête et l'ancienne version continue de tourner.
 
 import sys
 
-from sqlalchemy import inspect, literal, text
+from sqlalchemy import func, inspect, literal, select, text
 
 # Tous les modèles (sans importer app.main, qui crée des tables au chargement)
 from .auth import models as _auth  # noqa: F401
@@ -54,9 +54,7 @@ def plan() -> tuple[list[str], list[str]]:
                 continue  # créée plus bas par create_all, avec ses index
             db_cols = {c["name"]: c for c in insp.get_columns(table.name)}
             model_cols = {c.name for c in table.columns}
-            rows = conn.execute(
-                text(f"SELECT COUNT(*) FROM {_quote(table.name)}")
-            ).scalar()
+            rows = conn.scalar(select(func.count()).select_from(table))
 
             for col in table.columns:
                 if col.name in db_cols:
