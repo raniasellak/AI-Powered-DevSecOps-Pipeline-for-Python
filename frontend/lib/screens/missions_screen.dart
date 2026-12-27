@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
 import '../services/missions_api.dart';
+import '../services/paypal_link.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ip_widgets.dart';
 import '../widgets/status_chip.dart';
@@ -110,12 +111,13 @@ class _MissionsScreenState extends State<MissionsScreen> {
       if (mounted) setState(() => _busyId = null);
     }
     if (!mounted) return;
-    final url = Uri.tryParse(payment['approve_url'] as String? ?? '');
+    final rawUrl = payment['approve_url'] as String?;
     // On n'ouvre qu'un lien PayPal en https (jamais une URL arbitraire)
-    if (url == null || url.scheme != 'https' || !url.host.endsWith('paypal.com')) {
+    if (!isTrustedPayPalUrl(rawUrl)) {
       _snack('Lien de paiement invalide.', error: true);
       return;
     }
+    final url = Uri.parse(rawUrl!);
     final open = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
