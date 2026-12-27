@@ -189,10 +189,10 @@ jobs:
   # ------------------------------------------------------------------
   # Infrastructure : deploy/aws/cloudformation.yaml ; guide : docs/deploiement.md
   # Connexion GitHub → AWS par OIDC : aucune clé AWS stockée dans GitHub.
-  # Variables GitHub (Settings → Secrets and variables → Actions → Variables) :
-  #   AWS_REGION, AWS_ROLE_ARN, ECR_REPOSITORY, EC2_INSTANCE_ID
-  # Variable de l'environnement « staging » : STAGING_URL
-  # Sans AWS_ROLE_ARN, le job l'indique et se termine sans déployer.
+  # Valeurs par défaut : celles de la stack CloudFormation « invoicepay »
+  # (onglet Outputs). Ce ne sont pas des secrets. Une variable GitHub du même
+  # nom (AWS_REGION, AWS_ROLE_ARN, ECR_REPOSITORY, EC2_INSTANCE_ID,
+  # STAGING_URL, PRODUCTION_URL) les remplace sans modifier ce fichier.
   deploy-staging:
     name: Deploy to Staging (AWS)
     runs-on: ubuntu-latest
@@ -203,7 +203,7 @@ jobs:
       id-token: write              # jeton OIDC échangé contre un rôle AWS temporaire
     environment:
       name: staging
-      url: ${{ vars.STAGING_URL }}
+      url: ${{ vars.STAGING_URL || 'https://staging.13-62-88-54.sslip.io' }}
     concurrency:
       group: deploy-staging        # jamais deux déploiements en même temps
       cancel-in-progress: false
@@ -215,7 +215,7 @@ jobs:
       - name: Check AWS configuration
         id: check
         env:
-          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN || 'arn:aws:iam::064774786341:role/invoicepay-github-deploy' }}
         run: |
           if [ -z "$AWS_ROLE_ARN" ]; then
             echo "::notice::AWS_ROLE_ARN absente : déploiement ignoré (voir docs/deploiement.md)"
@@ -231,8 +231,8 @@ jobs:
         if: steps.check.outputs.configured == 'true'
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ vars.AWS_ROLE_ARN || 'arn:aws:iam::064774786341:role/invoicepay-github-deploy' }}
+          aws-region: ${{ vars.AWS_REGION || 'eu-north-1' }}
           role-session-name: invoicepay-staging-${{ github.run_id }}
 
       # Image construite depuis le commit qui a passé tous les contrôles,
@@ -241,8 +241,8 @@ jobs:
         id: push
         if: steps.check.outputs.configured == 'true'
         env:
-          AWS_REGION: ${{ vars.AWS_REGION }}
-          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+          AWS_REGION: ${{ vars.AWS_REGION || 'eu-north-1' }}
+          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY || 'invoicepay-api' }}
         run: |
           registry="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.${AWS_REGION}.amazonaws.com"
           image="$registry/$ECR_REPOSITORY:$GITHUB_SHA"
@@ -258,7 +258,7 @@ jobs:
       - name: Deploy on EC2 (SSM Run Command)
         if: steps.check.outputs.configured == 'true'
         env:
-          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID || 'i-08f45fdc1858c2d01' }}
           IMAGE: ${{ steps.push.outputs.image }}
         run: bash deploy/aws/ssm_deploy.sh staging "$IMAGE"
 
@@ -267,7 +267,7 @@ jobs:
       - name: Wait for staging to serve this commit
         if: steps.check.outputs.configured == 'true'
         env:
-          TARGET_URL: ${{ vars.STAGING_URL }}
+          TARGET_URL: ${{ vars.STAGING_URL || 'https://staging.13-62-88-54.sslip.io' }}
         run: bash deploy/aws/wait_version.sh "$TARGET_URL"
 
   # ------------------------------------------------------------------
@@ -288,7 +288,7 @@ jobs:
       id-token: write
     environment:
       name: production
-      url: ${{ vars.PRODUCTION_URL }}
+      url: ${{ vars.PRODUCTION_URL || 'https://api.13-62-88-54.sslip.io' }}
     concurrency:
       group: deploy-production
       cancel-in-progress: false
@@ -299,17 +299,17 @@ jobs:
       - name: AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ vars.AWS_ROLE_ARN || 'arn:aws:iam::064774786341:role/invoicepay-github-deploy' }}
+          aws-region: ${{ vars.AWS_REGION || 'eu-north-1' }}
           role-session-name: invoicepay-production-${{ github.run_id }}
 
       - name: Deploy on EC2 (SSM Run Command)
         env:
-          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID || 'i-08f45fdc1858c2d01' }}
           IMAGE: ${{ needs.deploy-staging.outputs.image }}
         run: bash deploy/aws/ssm_deploy.sh production "$IMAGE"
 
       - name: Wait for production to serve this commit
         env:
-          TARGET_URL: ${{ vars.PRODUCTION_URL }}
+          TARGET_URL: ${{ vars.PRODUCTION_URL || 'https://api.13-62-88-54.sslip.io' }}
         run: bash deploy/aws/wait_version.sh "$TARGET_URL"
