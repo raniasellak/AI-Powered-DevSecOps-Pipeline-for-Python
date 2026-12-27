@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,6 +35,20 @@ class Settings(BaseSettings):
 
     # Profil utilisateur
     max_avatar_size_bytes: int = 5_242_880  # 5 Mo
+
+    # Paiement PayPal sandbox (P4) : identifiants uniquement dans .env
+    paypal_client_id: str = ""
+    paypal_client_secret: str = ""
+    paypal_base_url: str = "https://api-m.sandbox.paypal.com"
+    # Developer Dashboard > app > Webhooks : sert a verifier les signatures
+    paypal_webhook_id: str = ""
+    payment_currency: str = "EUR"  # PayPal ne prend pas le MAD
+    payment_return_url: str = "http://localhost:3000/?paiement=ok"
+    payment_cancel_url: str = "http://localhost:3000/?paiement=annule"
+    # A partir de ce montant, un 2e membre finance doit approuver (4 yeux)
+    payment_double_validation_threshold: Decimal = Decimal(10000)
+    # Score de fraude (0-100) a partir duquel une alerte est levee
+    fraud_alert_threshold: int = 50
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

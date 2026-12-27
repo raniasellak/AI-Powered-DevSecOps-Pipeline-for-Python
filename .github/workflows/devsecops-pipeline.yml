@@ -93,9 +93,12 @@ jobs:
 
       # ── pip-audit CVE ──────────────────────────────────────────────────────
       - name: "pip-audit — CVE dans les dépendances"
+        # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940) : Pillow ImageMath, toutes versions, aucun
+        # correctif publié. Notre code n'utilise pas ImageMath (Pillow vient de reportlab
+        # pour les PDF). À retirer dès qu'une version corrigée sort.
         run: |
-          pip-audit -r requirements.txt --format json -o reports/pip-audit.json || true
-          pip-audit -r requirements.txt --format columns || true
+          pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9 --format json -o reports/pip-audit.json || true
+          pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9 --format columns || true
           echo "✅ pip-audit terminé"
 
       # ── LLM Analyzer ──────────────────────────────────────────────────────
