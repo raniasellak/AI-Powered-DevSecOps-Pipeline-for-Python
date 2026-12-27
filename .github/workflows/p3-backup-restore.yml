@@ -13,6 +13,13 @@ on:
       - "backend/**"
       - "requirements.txt"
       - ".github/workflows/p3-backup-restore.yml"
+  # Aussi sur les PR vers main : une régression est vue avant la fusion.
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "backend/**"
+      - "requirements.txt"
+      - ".github/workflows/p3-backup-restore.yml"
   schedule:
     - cron: "0 6 * * 1"   # chaque lundi à 06:00 UTC
   workflow_dispatch:

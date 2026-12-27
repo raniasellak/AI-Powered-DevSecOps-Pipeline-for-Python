@@ -1,5 +1,5 @@
 name: invoicepay_mobile
-description: InvoicePay – écrans P3 (factures, historique, paiement)
+description: InvoicePay – application mobile connectée à l'API (auth, factures, historique, paiement)
 publish_to: "none"
 version: 1.0.0+1
 
@@ -9,8 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_secure_storage: ^10.0.0
   http: ^1.2.0
-  flutter_secure_storage: ^9.2.2
 
 dev_dependencies:
   flutter_test:

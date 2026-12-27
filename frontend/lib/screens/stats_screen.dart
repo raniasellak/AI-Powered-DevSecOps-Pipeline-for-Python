@@ -12,7 +12,7 @@ class _StatsScreenState extends State<StatsScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _fadeCtrl;
   late Animation<double> _fadeAnim;
-  int _selectedPeriod = 1; // 0=semaine, 1=mois, 2=annÃ©e
+  int _selectedPeriod = 1; // 0=semaine, 1=mois, 2=année
 
   @override
   void initState() {
@@ -37,7 +37,7 @@ class _StatsScreenState extends State<StatsScreen>
           child: SafeArea(
             child: Column(
               children: [
-                // â”€â”€ AppBar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                // ── AppBar ──────────────────────────────────────────
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                   child: Row(children: [
@@ -65,7 +65,7 @@ class _StatsScreenState extends State<StatsScreen>
                     padding: const EdgeInsets.all(16),
                     child: Column(
                       children: [
-                        // â”€â”€ SÃ©lecteur pÃ©riode â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                        // ── Sélecteur période ────────────────────────
                         IPCard(
                           padding: const EdgeInsets.all(6),
                           borderRadius: 14,
@@ -73,20 +73,20 @@ class _StatsScreenState extends State<StatsScreen>
                             children: [
                               _periodChip(0, 'Semaine'),
                               _periodChip(1, 'Mois'),
-                              _periodChip(2, 'AnnÃ©e'),
+                              _periodChip(2, 'Année'),
                             ],
                           ),
                         ),
                         const SizedBox(height: 16),
 
-                        // â”€â”€ KPIs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                        // ── KPIs ─────────────────────────────────────
                         Row(children: [
                           Expanded(child: _kpiCard('Chiffre d\'affaires',
                               '9 250 MAD', '+12%', Icons.trending_up,
                               const LinearGradient(
                                   colors: [AppTheme.primary, Color(0xFF3B82F6)]))),
                           const SizedBox(width: 12),
-                          Expanded(child: _kpiCard('Factures Ã©mises',
+                          Expanded(child: _kpiCard('Factures émises',
                               '14', '+3', Icons.receipt_long,
                               const LinearGradient(
                                   colors: [Color(0xFF00B09B), AppTheme.secondary]))),
@@ -98,14 +98,14 @@ class _StatsScreenState extends State<StatsScreen>
                               const LinearGradient(
                                   colors: [Color(0xFFf093fb), Color(0xFFf5576c)]))),
                           const SizedBox(width: 12),
-                          Expanded(child: _kpiCard('DÃ©lai moyen paiement',
+                          Expanded(child: _kpiCard('Délai moyen paiement',
                               '18 jours', '-2j', Icons.access_time,
                               const LinearGradient(
                                   colors: [Color(0xFF4facfe), Color(0xFF00f2fe)]))),
                         ]),
                         const SizedBox(height: 20),
 
-                        // â”€â”€ Graphique revenus (simulÃ©) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                        // ── Graphique revenus (simulé) ───────────────
                         IPCard(
                           borderRadius: 16,
                           padding: const EdgeInsets.all(20),
@@ -131,7 +131,7 @@ class _StatsScreenState extends State<StatsScreen>
                         ),
                         const SizedBox(height: 16),
 
-                        // â”€â”€ Top clients â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                        // ── Top clients ──────────────────────────────
                         IPCard(
                           borderRadius: 16,
                           padding: const EdgeInsets.all(20),
@@ -154,18 +154,18 @@ class _StatsScreenState extends State<StatsScreen>
                         ),
                         const SizedBox(height: 16),
 
-                        // â”€â”€ Status rÃ©partition â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                        // ── Status répartition ───────────────────────
                         IPCard(
                           borderRadius: 16,
                           padding: const EdgeInsets.all(20),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('RÃ©partition des factures',
+                              const Text('Répartition des factures',
                                   style: TextStyle(color: AppTheme.text,
                                       fontWeight: FontWeight.bold, fontSize: 15)),
                               const SizedBox(height: 14),
-                              _statusRow('PayÃ©es', 7, AppTheme.secondary, 14),
+                              _statusRow('Payées', 7, AppTheme.secondary, 14),
                               const SizedBox(height: 8),
                               _statusRow('En attente', 4, Colors.orange, 14),
                               const SizedBox(height: 8),
@@ -244,8 +244,8 @@ class _StatsScreenState extends State<StatsScreen>
   }
 
   Widget _barChart() {
-    final months = ['Jan', 'FÃ©v', 'Mar', 'Avr', 'Mai', 'Jun',
-                    'Jul', 'AoÃ»', 'Sep', 'Oct', 'Nov', 'DÃ©c'];
+    final months = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Jun',
+                    'Jul', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
     final values = [0.3, 0.5, 0.4, 0.7, 0.6, 0.8, 0.5, 0.9, 0.7, 0.85, 0.65, 0.95];
     return SizedBox(
       height: 120,

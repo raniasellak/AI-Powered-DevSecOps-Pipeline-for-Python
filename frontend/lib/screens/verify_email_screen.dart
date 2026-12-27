@@ -1,6 +1,7 @@
 ﻿import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ip_widgets.dart';
 import 'login_screen.dart';
@@ -26,7 +27,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   Future<void> _verify() async {
     try {
       final r = await http.get(
-        Uri.parse('/auth/verify-email?token=\'),
+        Uri.parse('${ApiService.baseUrl}/auth/verify-email?token=${Uri.encodeQueryComponent(widget.token)}'),
         headers: {'Content-Type': 'application/json'},
       );
       final body = jsonDecode(r.body);
@@ -36,7 +37,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
         setState(() { _error = body['detail']?.toString() ?? 'Verification failed'; _loading = false; });
       }
     } catch (e) {
-      setState(() { _error = 'Network error â€” make sure the server is running'; _loading = false; });
+      setState(() { _error = 'Network error — make sure the server is running'; _loading = false; });
     }
   }
 
@@ -65,7 +66,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       decoration: const BoxDecoration(gradient: LinearGradient(colors: [AppTheme.success, AppTheme.teal]), shape: BoxShape.circle),
       child: const Icon(Icons.verified, color: Colors.white, size: 38)),
     const SizedBox(height: 20),
-    Text('Email Verified! âœ“', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppTheme.textColor(context))),
+    Text('Email Verified! ✓', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppTheme.textColor(context))),
     const SizedBox(height: 8),
     Text('Your account is now fully activated.\nYou can sign in and start using InvoicePay.',
         textAlign: TextAlign.center, style: TextStyle(color: AppTheme.textMutedColor(context), height: 1.6)),

@@ -30,6 +30,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _locationCtrl = TextEditingController(text: widget.user['location'] as String? ?? '');
     _skillsCtrl   = TextEditingController(text: widget.user['skills'] as String? ?? '');
     _rateCtrl     = TextEditingController(text: widget.user['hourly_rate'] as String? ?? '');
+    _avatarCtrl.addListener(() {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -40,16 +43,27 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
+  bool _isValidHttpUrl(String url) {
+    final uri = Uri.tryParse(url);
+    return uri != null && (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
+  }
+
   Future<void> _save() async {
+    final avatar = _avatarCtrl.text.trim();
+    if (avatar.isNotEmpty && !_isValidHttpUrl(avatar)) {
+      setState(() => _error = "L'URL de la photo doit commencer par http:// ou https://");
+      return;
+    }
     setState(() { _loading = true; _error = null; });
     try {
+      // Envoie "" quand un champ est vidé pour permettre au backend de l'effacer.
       final updated = await ApiService.updateProfile(
-        displayName: _nameCtrl.text.trim().isEmpty ? null : _nameCtrl.text.trim(),
-        bio:         _bioCtrl.text.trim().isEmpty   ? null : _bioCtrl.text.trim(),
-        avatarUrl:   _avatarCtrl.text.trim().isEmpty ? null : _avatarCtrl.text.trim(),
-        location:    _locationCtrl.text.trim().isEmpty ? null : _locationCtrl.text.trim(),
-        skills:      _skillsCtrl.text.trim().isEmpty ? null : _skillsCtrl.text.trim(),
-        hourlyRate:  _rateCtrl.text.trim().isEmpty ? null : _rateCtrl.text.trim(),
+        displayName: _nameCtrl.text.trim(),
+        bio:         _bioCtrl.text.trim(),
+        avatarUrl:   avatar,
+        location:    _locationCtrl.text.trim(),
+        skills:      _skillsCtrl.text.trim(),
+        hourlyRate:  _rateCtrl.text.trim(),
       );
       if (!mounted) return;
       Navigator.pop(context, updated);
@@ -100,8 +114,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           // Aperçu de l'avatar
           Center(
             child: Stack(children: [
-              _avatarCtrl.text.isNotEmpty
-                  ? CircleAvatar(radius: 50, backgroundImage: NetworkImage(_avatarCtrl.text))
+              _isValidHttpUrl(_avatarCtrl.text.trim())
+                  ? CircleAvatar(
+                      radius: 50,
+                      backgroundColor: AppTheme.primary,
+                      backgroundImage: NetworkImage(_avatarCtrl.text.trim()),
+                      onBackgroundImageError: (_, __) {},
+                    )
                   : CircleAvatar(
                       radius: 50,
                       backgroundColor: AppTheme.primary,

@@ -266,4 +266,78 @@ class ApiService {
     }
     throw Exception('Organisation introuvable');
   }
+
+  // ── Factures (P3 — /v1/invoices) ───────────────────────────────────────────
+
+  /// Liste toutes les factures visibles par l'utilisateur connecté (GET /v1/invoices).
+  static Future<List<Map<String, dynamic>>> listInvoices() async {
+    final headers = await authHeaders();
+    final response = await http.get(
+      Uri.parse('$baseUrl/v1/invoices'),
+      headers: headers,
+    );
+    if (response.statusCode == 200) {
+      return (jsonDecode(response.body) as List).cast<Map<String, dynamic>>();
+    }
+    final err = _tryDecode(response.body);
+    throw Exception(err['detail'] ?? 'Impossible de charger les factures');
+  }
+
+  /// Génère la facture d'une mission confirmée (POST /v1/missions/{id}/invoice).
+  static Future<Map<String, dynamic>> createInvoiceForMission(String missionId) async {
+    final headers = await authHeaders();
+    final response = await http.post(
+      Uri.parse('$baseUrl/v1/missions/$missionId/invoice'),
+      headers: headers,
+    );
+    if (response.statusCode == 201) return jsonDecode(response.body);
+    final err = _tryDecode(response.body);
+    throw Exception(err['detail'] ?? 'Génération de facture impossible');
+  }
+
+  /// Génère un lien de paiement signé à usage unique (POST /v1/invoices/{id}/pay-link).
+  static Future<Map<String, dynamic>> generatePayLink(String invoiceId) async {
+    final headers = await authHeaders();
+    final response = await http.post(
+      Uri.parse('$baseUrl/v1/invoices/$invoiceId/pay-link'),
+      headers: headers,
+    );
+    if (response.statusCode == 200) return jsonDecode(response.body);
+    final err = _tryDecode(response.body);
+    throw Exception(err['detail'] ?? 'Impossible de générer le lien de paiement');
+  }
+
+  /// Vérifie l'intégrité cryptographique d'une facture (GET /v1/invoices/{id}/verify).
+  static Future<Map<String, dynamic>> verifyInvoice(String invoiceId) async {
+    final headers = await authHeaders();
+    final response = await http.get(
+      Uri.parse('$baseUrl/v1/invoices/$invoiceId/verify'),
+      headers: headers,
+    );
+    if (response.statusCode == 200) return jsonDecode(response.body);
+    final err = _tryDecode(response.body);
+    throw Exception(err['detail'] ?? 'Vérification impossible');
+  }
+
+  /// Historique des missions payées du freelance (GET /v1/me/history).
+  static Future<List<Map<String, dynamic>>> getMyHistory() async {
+    final headers = await authHeaders();
+    final response = await http.get(
+      Uri.parse('$baseUrl/v1/me/history'),
+      headers: headers,
+    );
+    if (response.statusCode == 200) {
+      return (jsonDecode(response.body) as List).cast<Map<String, dynamic>>();
+    }
+    final err = _tryDecode(response.body);
+    throw Exception(err['detail'] ?? 'Impossible de charger l\'historique');
+  }
+
+  static Map<String, dynamic> _tryDecode(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {}
+    return {};
+  }
 }

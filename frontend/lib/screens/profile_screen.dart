@@ -8,11 +8,14 @@ import 'login_screen.dart';
 import 'members_screen.dart';
 import 'invoices_screen.dart';
 import 'stats_screen.dart';
+import 'admin_screen.dart';
+import 'payout_account_screen.dart';
 import 'security_screen.dart';
 import 'jobs_screen.dart';
 import 'my_applications_screen.dart';
 import 'missions_screen.dart';
 import 'create_organisation_screen.dart';
+import 'company_offers_screen.dart';
 import 'edit_profile_screen.dart';
 import 'freelancers_screen.dart';
 import 'categories_screen.dart';
@@ -476,8 +479,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 10),
               // Badges rôle + statuts
               Wrap(spacing: 8, children: [
-                _badge(role == 'entreprise' ? '🏢 Entreprise' : '💼 Freelance',
-                    role == 'entreprise' ? AppTheme.primary : AppTheme.teal),
+                _badge(role == 'admin' ? 'Admin' : role == 'entreprise' ? '🏢 Entreprise' : '💼 Freelance',
+                    role == 'admin' ? AppTheme.dtext : role == 'entreprise' ? AppTheme.primary : AppTheme.teal),
                 _badge(emailVer ? '✉ Vérifié' : '✉ Non vérifié',
                     emailVer ? AppTheme.success : AppTheme.warning),
                 if (totp) _badge('🔐 MFA', AppTheme.success),
@@ -570,10 +573,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 10),
                 _actionBtn(surf, bdr, txt, mut,
                   icon: Icons.post_add,
-                  label: 'Publier une offre',
-                  subtitle: 'Recruter un freelance pour votre mission',
+                  label: 'Offres et candidatures',
+                  subtitle: 'Publier une offre, retenir un freelance',
                   colors: [AppTheme.secondary, const Color(0xFFFF8C42)],
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const JobsScreen())),
+                  onTap: () async {
+                    // Les offres appartiennent à l'organisation : il faut d'abord la créer.
+                    if (_orgId != null) {
+                      await Navigator.push(context,
+                          MaterialPageRoute(builder: (_) => CompanyOffersScreen(orgId: _orgId!)));
+                    } else {
+                      await Navigator.push(context,
+                          MaterialPageRoute(builder: (_) => const CreateOrganisationScreen()));
+                      _load();
+                    }
+                  },
                 ),
                 const SizedBox(height: 10),
               ],
@@ -593,6 +606,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   subtitle: 'Suivre le statut de vos candidatures',
                   colors: [const Color(0xFF8B5CF6), const Color(0xFF3B82F6)],
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyApplicationsScreen())),
+                ),
+                const SizedBox(height: 10),
+                _actionBtn(surf, bdr, txt, mut,
+                  icon: Icons.account_balance_outlined,
+                  label: 'Compte de versement',
+                  subtitle: 'IBAN protégé par MFA et délai de 48 h',
+                  colors: [AppTheme.textMid, AppTheme.text],
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PayoutAccountScreen())),
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (role == 'admin') ...[
+                _actionBtn(surf, bdr, txt, mut,
+                  icon: Icons.admin_panel_settings_outlined,
+                  label: 'Administration',
+                  subtitle: 'Comptes, transactions, fraude, journal d\'audit',
+                  colors: [AppTheme.textMid, AppTheme.text],
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminScreen())),
                 ),
                 const SizedBox(height: 10),
               ],

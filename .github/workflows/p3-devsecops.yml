@@ -32,7 +32,10 @@ jobs:
       # bibliothèque de requirements.txt (fichier unique, à la racine) a une
       # faille connue. pip-audit est figé dans requirements-dev.txt.
       - name: pip-audit (dépendances vulnérables)
-        run: pip-audit -r requirements.txt
+        # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940) : Pillow ImageMath, toutes versions, aucun
+        # correctif publié. Notre code n'utilise pas ImageMath (Pillow vient de reportlab
+        # pour les PDF). À retirer dès qu'une version corrigée sort.
+        run: pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
       - name: Run tests
         env:

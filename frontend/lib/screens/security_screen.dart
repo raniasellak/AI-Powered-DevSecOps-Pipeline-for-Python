@@ -61,9 +61,9 @@ class _SecurityScreenState extends State<SecurityScreen> {
           const SizedBox(height: 20),
           _sectionTitle('Active Sessions'),
           const SizedBox(height: 10),
-          _sessionTile('Chrome â€” Windows 10', 'Marrakech, MA', Icons.computer, true),
+          _sessionTile('Chrome — Windows 10', 'Marrakech, MA', Icons.computer, true),
           const SizedBox(height: 8),
-          _sessionTile('Mobile Safari â€” iOS 17', 'Casablanca, MA', Icons.phone_iphone, false),
+          _sessionTile('Mobile Safari — iOS 17', 'Casablanca, MA', Icons.phone_iphone, false),
         ]),
       ),
     );
@@ -115,7 +115,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Authenticator App (TOTP)',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: AppTheme.text)),
-          Text(_totpEnabled ? 'Enabled â€” Google Authenticator / Authy' : 'Disabled â€” vulnerable to phishing',
+          Text(_totpEnabled ? 'Enabled — Google Authenticator / Authy' : 'Disabled — vulnerable to phishing',
               style: TextStyle(fontSize: 11.5,
                   color: _totpEnabled ? AppTheme.success : AppTheme.warning)),
         ])),
@@ -162,7 +162,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(widget.user['email'] as String,
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppTheme.text)),
-          Text(verified ? 'Email verified âœ“' : 'Email not verified',
+          Text(verified ? 'Email verified ✓' : 'Email not verified',
               style: TextStyle(fontSize: 11.5, color: verified ? AppTheme.success : AppTheme.warning)),
         ])),
         if (!verified)
@@ -280,7 +280,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
   );
 }
 
-// â”€â”€ MFA Setup Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── MFA Setup Dialog ─────────────────────────────────────────────────────────
 class _MfaSetupDialog extends StatefulWidget {
   final VoidCallback onEnabled;
   const _MfaSetupDialog({required this.onEnabled});
@@ -384,7 +384,7 @@ class _MfaSetupDialogState extends State<_MfaSetupDialog> {
   }
 }
 
-// â”€â”€ Change Password Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Change Password Dialog ────────────────────────────────────────────────────
 class _ChangePasswordDialog extends StatefulWidget {
   const _ChangePasswordDialog();
   @override State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
@@ -409,9 +409,9 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
     if (_newCtrl.text != _confirmCtrl.text) { setState(() => _error = 'Passwords do not match'); return; }
     setState(() { _loading = true; _error = null; });
     try {
-      // Appel rÃ©el au backend : le mot de passe est bien modifiÃ© cÃ´tÃ© serveur.
+      // Appel réel au backend : le mot de passe est bien modifié côté serveur.
       final tokens = await ApiService.changePassword(_currentCtrl.text, _newCtrl.text);
-      // Le backend rÃ©voque toutes les sessions : on stocke la nouvelle paire.
+      // Le backend révoque toutes les sessions : on stocke la nouvelle paire.
       await ApiService.saveTokens(
           tokens['access_token'] as String, tokens['refresh_token'] as String);
       if (mounted) setState(() => _success = true);

@@ -69,11 +69,63 @@ class MissionsApi {
 
   // ── Offres ────────────────────────────────────────────────────────────────
 
-  static Future<List<Map<String, dynamic>>> listOffers() async =>
-      (await _get('/offers') as List).cast<Map<String, dynamic>>();
+  /// Offres publiées et non expirées. Les filtres sont appliqués par l'API :
+  /// [q] cherche dans le titre et la description (sans tenir compte de la
+  /// casse), [budgetMin] / [budgetMax] sont des montants décimaux ("1500").
+  /// Pagination : [limit] entre 1 et 100, [offset] ≤ 10 000.
+  static Future<List<Map<String, dynamic>>> listOffers({
+    String? q,
+    String? category,
+    String? budgetMin,
+    String? budgetMax,
+    int limit = 50,
+    int offset = 0,
+  }) async {
+    final params = <String, String>{
+      if (q != null && q.isNotEmpty) 'q': q,
+      if (category != null && category.isNotEmpty) 'category': category,
+      if (budgetMin != null && budgetMin.isNotEmpty) 'budget_min': budgetMin,
+      if (budgetMax != null && budgetMax.isNotEmpty) 'budget_max': budgetMax,
+      'limit': '$limit',
+      'offset': '$offset',
+    };
+    final query = Uri(queryParameters: params).query;
+    return (await _get('/offers?$query') as List).cast<Map<String, dynamic>>();
+  }
 
   static Future<Map<String, dynamic>> getOffer(String id) async =>
       await _get('/offers/$id') as Map<String, dynamic>;
+
+  // ── Offres côté entreprise (owner / manager) ──────────────────────────────
+
+  /// Crée l'offre en brouillon. [budget] est une chaîne décimale ("5000.00"),
+  /// [deadline] une date "AAAA-MM-JJ" ou null.
+  static Future<Map<String, dynamic>> createOffer({
+    required String organisationId,
+    required String title,
+    required String description,
+    String? category,
+    required String budget,
+    required int deliveryDays,
+    String? deadline,
+  }) async =>
+      await _post('/offers', {
+        'organization_id': organisationId,
+        'title': title,
+        'description': description,
+        if (category != null && category.isNotEmpty) 'category': category,
+        'budget': budget,
+        'delivery_days': deliveryDays,
+        if (deadline != null) 'application_deadline': deadline,
+      }) as Map<String, dynamic>;
+
+  static Future<Map<String, dynamic>> publishOffer(String id) async =>
+      await _post('/offers/$id/publish') as Map<String, dynamic>;
+
+  /// Toutes les offres de l'organisation (brouillons compris), plus récentes d'abord.
+  static Future<List<Map<String, dynamic>>> organisationOffers(String orgId) async =>
+      (await _get('/organisations/$orgId/offers?limit=100') as List)
+          .cast<Map<String, dynamic>>();
 
   // ── Candidatures ─────────────────────────────────────────────────────────
 
@@ -90,6 +142,19 @@ class MissionsApi {
   static Future<List<Map<String, dynamic>>> myApplications() async =>
       (await _get('/applications/me') as List).cast<Map<String, dynamic>>();
 
+  /// Candidatures reçues sur une offre (owner / manager de l'organisation).
+  static Future<List<Map<String, dynamic>>> offerApplications(String offerId) async =>
+      (await _get('/offers/$offerId/applications?limit=100') as List)
+          .cast<Map<String, dynamic>>();
+
+  /// Retient la candidature : l'API crée la mission, attribue l'offre et
+  /// refuse les autres candidatures en attente. Renvoie la mission.
+  static Future<Map<String, dynamic>> acceptApplication(String id) async =>
+      await _post('/applications/$id/accept') as Map<String, dynamic>;
+
+  static Future<Map<String, dynamic>> rejectApplication(String id) async =>
+      await _post('/applications/$id/reject') as Map<String, dynamic>;
+
   // ── Missions ──────────────────────────────────────────────────────────────
 
   static Future<List<Map<String, dynamic>>> listMissions() async =>
@@ -103,6 +168,18 @@ class MissionsApi {
 
   static Future<Map<String, dynamic>> approvePayment(String id) async =>
       await _post('/missions/$id/approve-payment') as Map<String, dynamic>;
+
+  // ── Paiement PayPal (module P4) ───────────────────────────────────────────
+
+  /// Crée le paiement (ou renvoie celui en attente). Aucun montant n'est
+  /// envoyé : l'API le lit sur la mission. Réponse : approve_url (lien
+  /// PayPal), amount, currency, fraud_score, fraud_reasons.
+  static Future<Map<String, dynamic>> pay(String id) async =>
+      await _post('/missions/$id/pay') as Map<String, dynamic>;
+
+  /// Deuxième accord finance, exigé par l'API au-dessus du seuil.
+  static Future<Map<String, dynamic>> secondApproval(String id) async =>
+      await _post('/missions/$id/second-approval') as Map<String, dynamic>;
 }
 
 /// Libellés français des statuts renvoyés par l'API.
@@ -112,6 +189,7 @@ const Map<String, String> statusLabels = {
   'published': 'Publiée',
   'assigned': 'Attribuée',
   'cancelled': 'Annulée',
+  'expired': 'Expirée',
   // candidatures
   'pending': 'En attente',
   'accepted': 'Retenue',

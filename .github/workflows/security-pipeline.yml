@@ -85,8 +85,12 @@ jobs:
 
       - name: pip-audit - Dependency Vulnerability Scan
         if: always()
+        # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940) : Pillow ImageMath, toutes versions, aucun
+        # correctif publié. Notre code n'utilise pas ImageMath (Pillow vient de reportlab
+        # pour les PDF). À retirer dès qu'une version corrigée sort.
         run: |
           python -m pip_audit -r requirements-dev.txt \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9 \
             -f json \
             -o reports/pip-audit-report.json
 

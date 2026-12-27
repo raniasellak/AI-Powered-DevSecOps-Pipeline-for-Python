@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
 import '../services/missions_api.dart';
 import '../theme/app_theme.dart';
@@ -11,7 +12,8 @@ import '../widgets/status_chip.dart';
 /// Actions proposées selon le statut ; l'API vérifie le rôle de chacun :
 /// - freelance de la mission : « Marquer comme livrée »
 /// - owner / manager de l'entreprise : « Confirmer la livraison »
-/// - finance de l'entreprise : « Approuver le paiement »
+/// - finance de l'entreprise : « Approuver le paiement », puis « Payer avec
+///   PayPal » (module P4) et, au-dessus du seuil, « Deuxième accord »
 class MissionsScreen extends StatefulWidget {
   const MissionsScreen({super.key});
   @override
@@ -27,6 +29,17 @@ class _MissionsScreenState extends State<MissionsScreen> {
 
   static const _steps = ['pending', 'delivered', 'confirmed', 'invoiced', 'paid'];
   static const _stepLabels = ['En cours', 'Livrée', 'Confirmée', 'Facturée', 'Payée'];
+
+  // Affichage seulement : l'API applique le vrai seuil
+  // (PAYMENT_DOUBLE_VALIDATION_THRESHOLD) et refuse le paiement sans 2e accord.
+  static const _doubleValidationThreshold = 10000;
+  static const _fraudAlertScore = 50;
+  static const _fraudReasonLabels = {
+    'montant_inhabituel': 'montant inhabituel pour l\'entreprise',
+    'rafale_de_paiements': 'plusieurs paiements en peu de temps',
+    'juste_sous_le_seuil': 'montant juste sous le seuil de double validation',
+    'premier_paiement_au_freelance': 'premier paiement à ce freelance',
+  };
 
   @override
   void initState() {
@@ -69,6 +82,86 @@ class _MissionsScreenState extends State<MissionsScreen> {
     } finally {
       if (mounted) setState(() => _busyId = null);
     }
+  }
+
+  Future<void> _secondApproval(String id) async {
+    setState(() => _busyId = id);
+    try {
+      await MissionsApi.secondApproval(id);
+      _snack('Deuxième accord enregistré : le paiement peut être lancé.');
+    } catch (e) {
+      _snack(e.toString(), error: true);
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  /// Crée la commande PayPal, montre le score de fraude puis ouvre PayPal.
+  /// La mission ne passe à « Payée » qu'à la confirmation signée de PayPal.
+  Future<void> _pay(String id) async {
+    setState(() => _busyId = id);
+    Map<String, dynamic> payment;
+    try {
+      payment = await MissionsApi.pay(id);
+    } catch (e) {
+      _snack(e.toString(), error: true);
+      return;
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+    if (!mounted) return;
+    final url = Uri.tryParse(payment['approve_url'] as String? ?? '');
+    // On n'ouvre qu'un lien PayPal en https (jamais une URL arbitraire)
+    if (url == null || url.scheme != 'https' || !url.host.endsWith('paypal.com')) {
+      _snack('Lien de paiement invalide.', error: true);
+      return;
+    }
+    final open = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Paiement PayPal'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Montant : ${payment['amount']} ${payment['currency']}',
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          ..._fraudInfo(payment),
+          const SizedBox(height: 10),
+          const Text('Le paiement se valide sur PayPal. La mission passera à « Payée » '
+              'dès que PayPal confirme l\'encaissement.'),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Ouvrir PayPal')),
+        ],
+      ),
+    );
+    if (open == true && !await launchUrl(url, mode: LaunchMode.externalApplication)) {
+      _snack('Impossible d\'ouvrir PayPal.', error: true);
+    }
+  }
+
+  List<Widget> _fraudInfo(Map<String, dynamic> payment) {
+    final score = payment['fraud_score'] as int? ?? 0;
+    final reasons = (payment['fraud_reasons'] as String? ?? '')
+        .split(',')
+        .where((r) => r.isNotEmpty)
+        .map((r) => _fraudReasonLabels[r] ?? r);
+    return [
+      Text('Score de fraude : $score / 100',
+          style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: score >= _fraudAlertScore ? AppTheme.accent : null)),
+      for (final r in reasons) Text('• $r', style: const TextStyle(fontSize: 12.5)),
+      if (score >= _fraudAlertScore)
+        const Text('Alerte : vérifiez ce paiement avant de le valider (il n\'est pas bloqué).',
+            style: TextStyle(fontSize: 12.5)),
+    ];
+  }
+
+  void _snack(String text, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(backgroundColor: error ? AppTheme.accent : null, content: Text(text)));
   }
 
   @override
@@ -164,12 +257,14 @@ class _MissionsScreenState extends State<MissionsScreen> {
               const SizedBox(height: 10),
               const SuccessBanner('Paiement approuvé par le service finance.'),
             ],
-            ..._actions(id, status, isFreelance, m['payment_approved_by_id'] != null),
+            ..._actions(id, status, isFreelance, m['payment_approved_by_id'] != null,
+                double.tryParse('${m['amount']}') ?? 0),
           ])),
     );
   }
 
-  List<Widget> _actions(String id, String status, bool isFreelance, bool approved) {
+  List<Widget> _actions(
+      String id, String status, bool isFreelance, bool approved, double amount) {
     final busy = _busyId == id;
     Widget button(String text, VoidCallback onTap, {bool outlined = false}) => Padding(
           padding: const EdgeInsets.only(top: 12),
@@ -197,6 +292,14 @@ class _MissionsScreenState extends State<MissionsScreen> {
                   'Mission marquée comme livrée.'))
         ];
       }
+      // Facture (module P3) : seul le freelance de la mission peut la générer
+      if (status == 'confirmed') {
+        return [
+          button('Générer la facture',
+              () => _confirmThen(id, 'Générer la facture de cette mission ?',
+                  ApiService.createInvoiceForMission, 'Facture générée.'))
+        ];
+      }
       return [];
     }
     // Côté entreprise : l'API n'accepte que le bon rôle (403 sinon)
@@ -214,6 +317,15 @@ class _MissionsScreenState extends State<MissionsScreen> {
             () => _confirmThen(id, 'Approuver le paiement de cette mission ?', MissionsApi.approvePayment,
                 'Paiement approuvé.'),
             outlined: true)
+      ];
+    }
+    // Paiement seulement sur facture : l'API refuse une mission non facturée (409)
+    if (status == 'invoiced' && approved) {
+      return [
+        if (amount >= _doubleValidationThreshold)
+          button('Deuxième accord (autre membre finance)', () => _secondApproval(id),
+              outlined: true),
+        button('Payer avec PayPal', () => _pay(id)),
       ];
     }
     return [];

@@ -13,6 +13,7 @@ Couvre :
 import uuid
 
 import backend.app.auth.router as auth_router
+
 from .conftest import PASSWORD
 
 NEW_PASSWORD = "NouveauMotDePasse456!"
@@ -124,7 +125,7 @@ def test_jeton_reset_sans_empreinte_du_hash_refuse(client, register, monkeypatch
 
     r = register()
     user_id = r.json()["id"]
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     forged = jwt.encode(
         {
             "sub": user_id,

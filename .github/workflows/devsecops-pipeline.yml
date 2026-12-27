@@ -7,7 +7,7 @@
 #  2. Bandit SAST
 #  3. Semgrep SAST
 #  4. pip-audit (CVE dépendances)
-#  5. LLM Analyzer (GPT-4o-mini ou fallback local)
+#  5. LLM Analyzer (Groq llama-3.1-8b-instant, OpenAI gpt-4o-mini ou fallback local)
 #  6. Résumé artifacts
 # ============================================================
 
@@ -78,7 +78,7 @@ jobs:
             -x backend/tests/ || true
           echo "✅ Bandit terminé"
           # Afficher un résumé lisible
-          bandit -r backend/ -f text --severity-level medium || true
+          bandit -r backend/ -f txt --severity-level medium || true
 
       # ── Semgrep SAST ───────────────────────────────────────────────────────
       - name: "Semgrep — Analyse statique avancée"
@@ -93,9 +93,12 @@ jobs:
 
       # ── pip-audit CVE ──────────────────────────────────────────────────────
       - name: "pip-audit — CVE dans les dépendances"
+        # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940) : Pillow ImageMath, toutes versions, aucun
+        # correctif publié. Notre code n'utilise pas ImageMath (Pillow vient de reportlab
+        # pour les PDF). À retirer dès qu'une version corrigée sort.
         run: |
-          pip-audit -r requirements.txt --format json -o reports/pip-audit.json || true
-          pip-audit -r requirements.txt --format columns || true
+          pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9 --format json -o reports/pip-audit.json || true
+          pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9 --format columns || true
           echo "✅ pip-audit terminé"
 
       # ── LLM Analyzer ──────────────────────────────────────────────────────
@@ -103,11 +106,14 @@ jobs:
         run: |
           python -m devsecops.llm_analyzer.analyzer \
             --reports-dir reports/ \
-            --output reports/llm_analysis.json \
-            --model gpt-4o-mini
+            --output reports/llm_analysis.json
         env:
           JWT_SECRET_KEY: "cle-de-test-ci"
           DATABASE_URL: "sqlite:///./test_ci.db"
+          # Groq prioritaire si GROQ_API_KEY est défini, sinon OpenAI, sinon local.
+          # Pas de --model : le modèle par défaut dépend du fournisseur.
+          # Variable du dépôt (Settings > Variables) : modèle à utiliser ; vide = défaut.
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 

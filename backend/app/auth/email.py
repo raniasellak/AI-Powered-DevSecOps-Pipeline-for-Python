@@ -326,8 +326,8 @@ def send_invitation_email(
 
     if not settings.smtp_user:
         logger.warning(
-            "[EMAIL - MODE DEV] Invitation pour %s dans '%s' (rôle : %s) | mdp tmp : %s",
-            invitee_email, org_name, org_role, temp_password,
+            "[EMAIL - MODE DEV] Invitation préparée pour %s dans '%s' (rôle : %s).",
+            invitee_email, org_name, org_role,
         )
         print(
             f"\n[DEV] INVITATION\n"

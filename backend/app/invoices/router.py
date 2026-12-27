@@ -2,12 +2,14 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import Response
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..auth.deps import get_current_user
-from ..auth.models import User
+from ..auth.models import OrganisationMember, User
 from ..database import get_db
 from ..missions.models import Mission
+from ..missions.router import Page  # limit / offset bornés (M11, R15), comme P2
 from ..organisations.deps import get_membership
 from .models import AuditLog, BlockchainProof, Invoice
 from .pdf import generate_invoice_pdf
@@ -19,6 +21,7 @@ from .schemas import (
     InvoiceIntegrity,
     InvoicePayLink,
     InvoiceRead,
+    InvoiceSummaryRead,
 )
 from .service import (
     anchor_to_blockchain,
@@ -41,17 +44,32 @@ router = APIRouter(prefix="/v1", tags=["invoices"])
 # de P2 (app/missions/router.py). Ce routeur ne fait que la facturation.
 
 
+# Règle commune avec missions et organisations (R09, IDOR) :
+# - pas partie de la mission -> 404, même réponse qu'un identifiant inexistant,
+#   pour ne pas révéler qu'une facture d'une autre organisation existe ;
+# - partie de la mission mais sans le bon rôle (ex. le client qui demande le
+#   lien de paiement du freelance) -> 403.
+
+
 def _forbidden() -> HTTPException:
     return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Accès interdit")
+
+
+def _invoice_not_found() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Facture introuvable")
+
+
+def _mission_not_found() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mission introuvable")
 
 
 def _load_invoice_and_mission(invoice_id: uuid.UUID, db: Session) -> tuple[Invoice, Mission]:
     invoice = db.get(Invoice, invoice_id)
     if invoice is None:
-        raise HTTPException(status_code=404, detail="Facture introuvable")
+        raise _invoice_not_found()
     mission = db.get(Mission, invoice.mission_id)
     if mission is None:
-        raise HTTPException(status_code=404, detail="Mission introuvable")
+        raise _invoice_not_found()
     return invoice, mission
 
 
@@ -72,6 +90,82 @@ def _is_party(mission: Mission, user: User, db: Session) -> bool:
 # Factures
 # ---------------------------------------------------------------------------
 
+def _to_summary(invoice: Invoice, mission: Mission, proof: BlockchainProof | None) -> InvoiceSummaryRead:
+    return InvoiceSummaryRead(
+        id=invoice.id,
+        mission_id=invoice.mission_id,
+        number=invoice.number,
+        amount=float(invoice.amount),
+        tax_rate=float(invoice.tax_rate),
+        content_hash=invoice.content_hash,
+        token_used=invoice.token_used,
+        created_at=invoice.created_at,
+        mission_title=mission.title,
+        mission_status=mission.status,
+        currency="MAD",
+        paid_at=mission.paid_at,
+        has_proof=proof is not None,
+        tx_hash=proof.tx_hash if proof else None,
+    )
+
+
+@router.get("/invoices", response_model=list[InvoiceSummaryRead])
+def list_invoices(
+    page: Page = Depends(),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Liste toutes les factures visibles par l'utilisateur connecté :
+    - admin : toutes les factures ;
+    - freelance : factures de ses missions ;
+    - entreprise : factures des missions de ses organisations (ou en tant que client).
+    """
+    stmt = (
+        select(Invoice, Mission)
+        .join(Mission, Invoice.mission_id == Mission.id)
+        .order_by(Invoice.created_at.desc(), Invoice.id)
+    )
+    if current_user.role != "admin":
+        org_ids = select(OrganisationMember.organisation_id).where(
+            OrganisationMember.user_id == current_user.id
+        )
+        stmt = stmt.where(
+            or_(
+                Mission.freelance_id == current_user.id,
+                Mission.client_id == current_user.id,
+                Mission.organization_id.in_(org_ids),
+            )
+        )
+    rows = db.execute(page.apply(stmt)).all()
+    if not rows:
+        return []
+    inv_ids = [inv.id for inv, _ in rows]
+    proofs = {
+        p.invoice_id: p
+        for p in db.scalars(
+            select(BlockchainProof).where(BlockchainProof.invoice_id.in_(inv_ids))
+        ).all()
+    }
+    return [_to_summary(inv, mission, proofs.get(inv.id)) for inv, mission in rows]
+
+
+@router.get("/invoices/{invoice_id}", response_model=InvoiceSummaryRead)
+def get_invoice(
+    invoice_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Retourne le détail d'une facture (réservé aux parties de la mission)."""
+    invoice, mission = _load_invoice_and_mission(invoice_id, db)
+    if not _is_party(mission, current_user, db):
+        raise _invoice_not_found()
+    proof = db.query(BlockchainProof).filter(
+        BlockchainProof.invoice_id == invoice.id
+    ).first()
+    return _to_summary(invoice, mission, proof)
+
+
 @router.post("/missions/{mission_id}/invoice", response_model=InvoiceRead, status_code=201)
 def generate_invoice(
     mission_id: uuid.UUID,
@@ -86,8 +180,8 @@ def generate_invoice(
     Ancre automatiquement le hash sur la blockchain.
     """
     mission = db.get(Mission, mission_id)
-    if mission is None:
-        raise HTTPException(status_code=404, detail="Mission introuvable")
+    if mission is None or not _is_party(mission, current_user, db):
+        raise _mission_not_found()
     if not _is_freelance_or_admin(mission, current_user):
         raise _forbidden()
     try:
@@ -114,6 +208,8 @@ def get_pay_link(
     utilisateur connecté pourrait obtenir le lien de paiement d'une autre facture.
     """
     _, mission = _load_invoice_and_mission(invoice_id, db)
+    if not _is_party(mission, current_user, db):
+        raise _invoice_not_found()
     if not _is_freelance_or_admin(mission, current_user):
         raise _forbidden()
 
@@ -157,7 +253,7 @@ def get_blockchain_proof(
     """
     _, mission = _load_invoice_and_mission(invoice_id, db)
     if not _is_party(mission, current_user, db):
-        raise _forbidden()
+        raise _invoice_not_found()
     proof = db.query(BlockchainProof).filter(
         BlockchainProof.invoice_id == invoice_id
     ).first()
@@ -174,9 +270,9 @@ def download_invoice_pdf(
 ):
     """Télécharge la facture en PDF."""
     invoice, mission = _load_invoice_and_mission(invoice_id, db)
-    # Seul le freelance de la mission ou un admin peut télécharger
-    if not _is_freelance_or_admin(mission, current_user):
-        raise _forbidden()
+    # Les parties de la mission (freelance, client, membres org) ou admin peuvent télécharger
+    if not _is_party(mission, current_user, db):
+        raise _invoice_not_found()
 
     pdf_bytes = generate_invoice_pdf(invoice, mission)
     return Response(
@@ -202,7 +298,7 @@ def verify_invoice(
     """
     invoice, mission = _load_invoice_and_mission(invoice_id, db)
     if not _is_party(mission, current_user, db):
-        raise _forbidden()
+        raise _invoice_not_found()
     return verify_invoice_integrity(invoice, db)
 
 
@@ -212,17 +308,19 @@ def verify_invoice(
 
 @router.get("/me/history", response_model=list[HistoryEntry])
 def get_my_history(
+    page: Page = Depends(),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """
     Retourne l'historique des missions payées du freelance connecté.
     Règle d'intégrité : seules les missions avec statut 'paid' apparaissent.
+    Paginé : limit (1 à 100, 50 par défaut) et offset, jamais toute la table.
     """
     missions = db.query(Mission).filter(
         Mission.freelance_id == current_user.id,
         Mission.status == "paid",
-    ).order_by(Mission.paid_at.desc()).all()
+    ).order_by(Mission.paid_at.desc(), Mission.id).limit(page.limit).offset(page.offset).all()
 
     history = []
     for mission in missions:

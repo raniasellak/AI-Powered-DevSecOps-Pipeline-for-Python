@@ -341,7 +341,7 @@
           "auth"
         ],
         "summary": "Update Profile",
-        "description": "Mise à jour partielle du profil (nom affiché, bio, photo, lieu,\ncompétences, tarif horaire). Seuls les champs explicitement fournis\nsont modifiés (None = pas de changement).",
+        "description": "Mise à jour partielle du profil (nom affiché, bio, photo, lieu,\ncompétences, tarif horaire). Une chaîne vide (\"\") efface le champ.",
         "operationId": "update_profile_auth_me_patch",
         "requestBody": {
           "content": {
@@ -388,7 +388,7 @@
           "auth"
         ],
         "summary": "List Freelancers",
-        "description": "Liste publique des freelances inscrits.\nFiltre optionnel par mot-clé (q) sur le nom/bio/skills et par ville.",
+        "description": "Liste publique des freelances inscrits (sans exposer d'email privé ni MFA).\nFiltre optionnel par mot-clé (q) sur le nom/bio/skills et par ville.",
         "operationId": "list_freelancers_auth_freelancers_get",
         "parameters": [
           {
@@ -398,7 +398,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 100
                 },
                 {
                   "type": "null"
@@ -414,7 +415,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 120
                 },
                 {
                   "type": "null"
@@ -429,6 +431,8 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
               "default": 50,
               "title": "Limit"
             }
@@ -442,7 +446,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/UserRead"
+                    "$ref": "#/components/schemas/FreelancerPublicRead"
                   },
                   "title": "Response List Freelancers Auth Freelancers Get"
                 }
@@ -910,7 +914,7 @@
           "organisations"
         ],
         "summary": "Invite Member",
-        "description": "Invite un membre à l'organisation.\n- Si la personne a déjà un compte → elle est simplement ajoutée.\n- Si elle n'a pas de compte → un compte 'freelance' lui est créé\n  avec un mot de passe temporaire aléatoire, et un email d'invitation\n  lui est envoyé pour qu'elle finalise son inscription.\nSeul l'owner peut effectuer cette opération.",
+        "description": "Invite un membre à l'organisation.\n- Si la personne a déjà un compte → elle est simplement ajoutée.\n- Si elle n'a pas de compte → un compte 'freelance' lui est créé\n  avec un mot de passe temporaire aléatoire, et un email d'invitation\n  lui est envoyé APRÈS validation en base.\nSeul l'owner peut effectuer cette opération.",
         "operationId": "invite_member_organisations__org_id__members_post",
         "security": [
           {
@@ -2641,6 +2645,122 @@
         }
       }
     },
+    "/v1/invoices": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "List Invoices",
+        "description": "Liste toutes les factures visibles par l'utilisateur connecté :\n- admin : toutes les factures ;\n- freelance : factures de ses missions ;\n- entreprise : factures des missions de ses organisations (ou en tant que client).",
+        "operationId": "list_invoices_v1_invoices_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvoiceSummaryRead"
+                  },
+                  "title": "Response List Invoices V1 Invoices Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/invoices/{invoice_id}": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "Get Invoice",
+        "description": "Retourne le détail d'une facture (réservé aux parties de la mission).",
+        "operationId": "get_invoice_v1_invoices__invoice_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceSummaryRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/missions/{mission_id}/invoice": {
       "post": {
         "tags": [
@@ -2933,29 +3053,65 @@
           "invoices"
         ],
         "summary": "Get My History",
-        "description": "Retourne l'historique des missions payées du freelance connecté.\nRègle d'intégrité : seules les missions avec statut 'paid' apparaissent.",
+        "description": "Retourne l'historique des missions payées du freelance connecté.\nRègle d'intégrité : seules les missions avec statut 'paid' apparaissent.\nPaginé : limit (1 à 100, 50 par défaut) et offset, jamais toute la table.",
         "operationId": "get_my_history_v1_me_history_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/HistoryEntry"
                   },
-                  "type": "array",
                   "title": "Response Get My History V1 Me History Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/v1/me/invoices": {
@@ -3047,6 +3203,602 @@
         ]
       }
     },
+    "/missions/{mission_id}/second-approval": {
+      "post": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "Second Approval",
+        "description": "Deuxieme accord finance, exige a partir du seuil (principe des 4 yeux).",
+        "operationId": "second_approval_missions__mission_id__second_approval_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mission Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecondApprovalRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/missions/{mission_id}/pay": {
+      "post": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "Pay Mission",
+        "description": "Cree la commande PayPal et renvoie le lien ou le payeur la valide.",
+        "operationId": "pay_mission_missions__mission_id__pay_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mission Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/overview": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Overview",
+        "description": "Chiffres du tableau de bord.",
+        "operationId": "overview_admin_overview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/admin/users": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Users",
+        "operationId": "list_users_admin_users_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Partie de l'email",
+              "title": "Q"
+            },
+            "description": "Partie de l'email"
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 30
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminUserRead"
+                  },
+                  "title": "Response List Users Admin Users Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{user_id}/status": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Set User Status",
+        "description": "Moderation : suspendre ou reactiver un compte.",
+        "operationId": "set_user_status_admin_users__user_id__status_patch",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserStatusUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/payments": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Payments",
+        "description": "Toutes les transactions, les plus recentes d'abord.",
+        "operationId": "list_payments_admin_payments_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminPaymentRead"
+                  },
+                  "title": "Response List Payments Admin Payments Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/fraud-alerts": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Fraud Alerts",
+        "description": "Paiements au-dessus du seuil d'alerte, les plus risques d'abord.",
+        "operationId": "list_fraud_alerts_admin_fraud_alerts_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminPaymentRead"
+                  },
+                  "title": "Response List Fraud Alerts Admin Fraud Alerts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/audit-log": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Audit Log",
+        "description": "Journal d'audit chaine (P3), du plus recent au plus ancien, avec\nle resultat de la verification de toute la chaine.",
+        "operationId": "audit_log_admin_audit_log_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditLogPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/payout-account": {
+      "get": {
+        "tags": [
+          "payouts"
+        ],
+        "summary": "Get Payout Account",
+        "operationId": "get_payout_account_me_payout_account_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutAccountRead"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "payouts"
+        ],
+        "summary": "Set Payout Account",
+        "description": "Cree le compte (actif tout de suite) ou demande sa modification\n(active apres le delai, 202).",
+        "operationId": "set_payout_account_me_payout_account_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutAccountUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutAccountRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/me/payout-account/pending": {
+      "delete": {
+        "tags": [
+          "payouts"
+        ],
+        "summary": "Cancel Pending Change",
+        "operationId": "cancel_pending_change_me_payout_account_pending_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutAccountRead"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -3069,6 +3821,197 @@
   },
   "components": {
     "schemas": {
+      "AdminOverview": {
+        "properties": {
+          "users_total": {
+            "type": "integer",
+            "title": "Users Total"
+          },
+          "users_suspended": {
+            "type": "integer",
+            "title": "Users Suspended"
+          },
+          "payments_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Payments By Status"
+          },
+          "captured_totals": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Captured Totals"
+          },
+          "fraud_alerts": {
+            "type": "integer",
+            "title": "Fraud Alerts"
+          },
+          "fraud_alert_threshold": {
+            "type": "integer",
+            "title": "Fraud Alert Threshold"
+          },
+          "audit_entries": {
+            "type": "integer",
+            "title": "Audit Entries"
+          },
+          "audit_chain_valid": {
+            "type": "boolean",
+            "title": "Audit Chain Valid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "users_total",
+          "users_suspended",
+          "payments_by_status",
+          "captured_totals",
+          "fraud_alerts",
+          "fraud_alert_threshold",
+          "audit_entries",
+          "audit_chain_valid"
+        ],
+        "title": "AdminOverview"
+      },
+      "AdminPaymentRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "mission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mission Id"
+          },
+          "mission_title": {
+            "type": "string",
+            "title": "Mission Title"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "fraud_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraud Score"
+          },
+          "fraud_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fraud Reasons"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "captured_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captured At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "mission_id",
+          "mission_title",
+          "amount",
+          "currency",
+          "status",
+          "fraud_score",
+          "fraud_reasons",
+          "created_at",
+          "captured_at"
+        ],
+        "title": "AdminPaymentRead"
+      },
+      "AdminUserRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "is_email_verified": {
+            "type": "boolean",
+            "title": "Is Email Verified"
+          },
+          "totp_enabled": {
+            "type": "boolean",
+            "title": "Totp Enabled"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "display_name",
+          "role",
+          "is_active",
+          "is_email_verified",
+          "totp_enabled",
+          "created_at"
+        ],
+        "title": "AdminUserRead",
+        "description": "Compte vu par l'admin : jamais le hash du mot de passe ni le secret TOTP."
+      },
       "ApplicationCreate": {
         "properties": {
           "message": {
@@ -3175,6 +4118,90 @@
         ],
         "title": "AuditChainStatus",
         "description": "Résultat de la vérification de la chaîne du journal d'audit."
+      },
+      "AuditEntryRead": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "actor_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Email"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "resource": {
+            "type": "string",
+            "title": "Resource"
+          },
+          "resource_id": {
+            "type": "string",
+            "title": "Resource Id"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seq",
+          "actor_email",
+          "action",
+          "resource",
+          "resource_id",
+          "detail",
+          "created_at"
+        ],
+        "title": "AuditEntryRead"
+      },
+      "AuditLogPage": {
+        "properties": {
+          "chain_valid": {
+            "type": "boolean",
+            "title": "Chain Valid"
+          },
+          "entries": {
+            "type": "integer",
+            "title": "Entries"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntryRead"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chain_valid",
+          "entries",
+          "items"
+        ],
+        "title": "AuditLogPage"
       },
       "AuditLogRead": {
         "properties": {
@@ -3388,6 +4415,92 @@
           "email"
         ],
         "title": "ForgotPasswordRequest"
+      },
+      "FreelancerPublicRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "bio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bio"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skills"
+          },
+          "hourly_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Rate"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "role",
+          "created_at"
+        ],
+        "title": "FreelancerPublicRead",
+        "description": "Profil public d'un freelance (sans email privé ni statut MFA)."
       },
       "HTTPValidationError": {
         "properties": {
@@ -3650,6 +4763,108 @@
         ],
         "title": "InvoiceRead"
       },
+      "InvoiceSummaryRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "mission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mission Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount"
+          },
+          "tax_rate": {
+            "type": "number",
+            "title": "Tax Rate"
+          },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash"
+          },
+          "token_used": {
+            "type": "boolean",
+            "title": "Token Used"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "mission_title": {
+            "type": "string",
+            "title": "Mission Title"
+          },
+          "mission_status": {
+            "type": "string",
+            "title": "Mission Status"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "MAD"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "has_proof": {
+            "type": "boolean",
+            "title": "Has Proof",
+            "default": false
+          },
+          "tx_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tx Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "mission_id",
+          "number",
+          "amount",
+          "tax_rate",
+          "content_hash",
+          "token_used",
+          "created_at",
+          "mission_title",
+          "mission_status"
+        ],
+        "title": "InvoiceSummaryRead",
+        "description": "Facture enrichie pour l'affichage mobile/web (mission + preuve)."
+      },
       "LoginEventRead": {
         "properties": {
           "id": {
@@ -3805,6 +5020,28 @@
             "type": "string",
             "format": "date-time",
             "title": "Joined At"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
           }
         },
         "type": "object",
@@ -4263,6 +5500,176 @@
         ],
         "title": "OrgRead"
       },
+      "PaymentRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "mission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mission Id"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "approve_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approve Url"
+          },
+          "fraud_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraud Score"
+          },
+          "fraud_reasons": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fraud Reasons"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "captured_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captured At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "mission_id",
+          "amount",
+          "currency",
+          "status",
+          "approve_url",
+          "fraud_score",
+          "fraud_reasons",
+          "created_at",
+          "captured_at"
+        ],
+        "title": "PaymentRead"
+      },
+      "PayoutAccountRead": {
+        "properties": {
+          "holder_name": {
+            "type": "string",
+            "title": "Holder Name"
+          },
+          "iban_masked": {
+            "type": "string",
+            "title": "Iban Masked"
+          },
+          "pending_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingChangeRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "holder_name",
+          "iban_masked",
+          "pending_change"
+        ],
+        "title": "PayoutAccountRead"
+      },
+      "PayoutAccountUpdate": {
+        "properties": {
+          "holder_name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Holder Name"
+          },
+          "iban": {
+            "type": "string",
+            "maxLength": 42,
+            "title": "Iban"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "holder_name",
+          "iban",
+          "code"
+        ],
+        "title": "PayoutAccountUpdate"
+      },
+      "PendingChangeRead": {
+        "properties": {
+          "holder_name": {
+            "type": "string",
+            "title": "Holder Name"
+          },
+          "iban_masked": {
+            "type": "string",
+            "title": "Iban Masked"
+          },
+          "effective_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Effective At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "holder_name",
+          "iban_masked",
+          "effective_at"
+        ],
+        "title": "PendingChangeRead"
+      },
       "RefreshRequest": {
         "properties": {
           "refresh_token": {
@@ -4374,6 +5781,32 @@
           "created_at"
         ],
         "title": "ReviewRead"
+      },
+      "SecondApprovalRead": {
+        "properties": {
+          "mission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mission Id"
+          },
+          "approved_by_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Approved By Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mission_id",
+          "approved_by_id",
+          "created_at"
+        ],
+        "title": "SecondApprovalRead"
       },
       "Token": {
         "properties": {
@@ -4539,6 +5972,26 @@
           "created_at"
         ],
         "title": "UserRead"
+      },
+      "UserStatusUpdate": {
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "active",
+          "reason"
+        ],
+        "title": "UserStatusUpdate"
       },
       "UserUpdateProfile": {
         "properties": {

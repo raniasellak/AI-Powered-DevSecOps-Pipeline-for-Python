@@ -33,6 +33,16 @@ class InvoiceRead(BaseModel):
     created_at: datetime
 
 
+class InvoiceSummaryRead(InvoiceRead):
+    """Facture enrichie pour l'affichage mobile/web (mission + preuve)."""
+    mission_title: str
+    mission_status: str
+    currency: str = "MAD"
+    paid_at: datetime | None = None
+    has_proof: bool = False
+    tx_hash: str | None = None
+
+
 class InvoicePayLink(BaseModel):
     """Lien signé à usage limité envoyé au payeur."""
     pay_url: str
