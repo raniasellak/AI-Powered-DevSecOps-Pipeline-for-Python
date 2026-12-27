@@ -8,11 +8,15 @@ class PasswordField extends StatefulWidget {
   final TextEditingController controller;
   final String label;
   final String? Function(String?) validator;
+
+  /// Touche Entrée du clavier : valide le formulaire si fourni.
+  final VoidCallback? onSubmitted;
   const PasswordField(
       {super.key,
       required this.controller,
       required this.label,
-      required this.validator});
+      required this.validator,
+      this.onSubmitted});
 
   @override
   State<PasswordField> createState() => _PasswordFieldState();
@@ -27,6 +31,11 @@ class _PasswordFieldState extends State<PasswordField> {
         label: widget.label,
         icon: Icons.lock_outline,
         obscure: _obscure,
+        textInputAction:
+            widget.onSubmitted == null ? null : TextInputAction.done,
+        onSubmitted: widget.onSubmitted == null
+            ? null
+            : (_) => widget.onSubmitted!(),
         suffix: IconButton(
           icon: Icon(
               _obscure
