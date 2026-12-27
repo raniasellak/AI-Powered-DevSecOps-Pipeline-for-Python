@@ -258,7 +258,7 @@ jobs:
       - name: Deploy on EC2 (SSM Run Command)
         if: steps.check.outputs.configured == 'true'
         env:
-          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID || 'i-08f45fdc1858c2d01' }}
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID || 'i-0a07e920c2ace0a7c' }}
           IMAGE: ${{ steps.push.outputs.image }}
         run: bash deploy/aws/ssm_deploy.sh staging "$IMAGE"
 
@@ -305,7 +305,7 @@ jobs:
 
       - name: Deploy on EC2 (SSM Run Command)
         env:
-          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID || 'i-08f45fdc1858c2d01' }}
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID || 'i-0a07e920c2ace0a7c' }}
           IMAGE: ${{ needs.deploy-staging.outputs.image }}
         run: bash deploy/aws/ssm_deploy.sh production "$IMAGE"
 

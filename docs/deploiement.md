@@ -81,6 +81,23 @@ AWS et les réglages GitHub.
    **Deploy to Production (AWS)** doivent finir au vert, avec les liens HTTPS
    dans le résumé du run.
 
+### Mettre à jour la stack sans remplacer la machine
+
+`LatestAmiId` suit la dernière Amazon Linux : si une nouvelle image est sortie
+depuis la création, une mise à jour de la stack **remplace l'instance EC2**
+(nouvel identifiant, bases et sauvegardes locales perdues ; l'adresse IP
+fixe est conservée). Pour une mise à jour qui garde la machine, repasser
+l'image actuelle :
+
+```powershell
+aws cloudformation deploy --profile invoicepay --region eu-north-1 --stack-name invoicepay `
+  --template-file deploy/aws/cloudformation.yaml --capabilities CAPABILITY_NAMED_IAM `
+  --parameter-overrides VpcId=<vpc> LatestAmiId=<ImageId de l'instance actuelle>
+```
+
+Après un remplacement, mettre à jour `EC2_INSTANCE_ID` (Output
+`Ec2InstanceId`) dans le workflow ou dans une variable GitHub.
+
 ## Réglages de l'application (PayPal sandbox, SMTP…)
 
 Ils ne sont ni dans Git ni dans GitHub : ce sont des paramètres
