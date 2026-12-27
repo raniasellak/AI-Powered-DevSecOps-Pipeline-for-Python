@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ip_widgets.dart';
-import 'profile_screen.dart';
+import 'home_screen.dart';
 import 'login_screen.dart';
 
 class MfaScreen extends StatefulWidget {
@@ -40,7 +40,9 @@ class _MfaScreenState extends State<MfaScreen> with SingleTickerProviderStateMix
       final result = await ApiService.validateMfa(widget.tempToken, code);
       await ApiService.saveTokens(result['access_token'], result['refresh_token']);
       if (!mounted) return;
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const AppShell()));
+      // Même page d'accueil, en mode connecté
+      Navigator.pushAndRemoveUntil(context,
+          MaterialPageRoute(builder: (_) => const HomeScreen()), (_) => false);
     } catch (e) {
       setState(() { _error = e.toString().replaceFirst('Exception: ', ''); _codeCtrl.clear(); });
     } finally {

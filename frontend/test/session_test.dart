@@ -5,7 +5,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:invoicepay_app/screens/profile_screen.dart' show AppShell;
 import 'package:invoicepay_app/screens/home_screen.dart';
 import 'package:invoicepay_app/screens/startup_screen.dart';
 import 'package:invoicepay_app/services/api_service.dart';
@@ -71,7 +70,7 @@ void main() {
   for (final connected in [true, false]) {
     testWidgets(
         connected
-            ? "démarrage avec session : ouvre l'espace connecté"
+            ? "démarrage avec session : même page d'accueil, connectée"
             : 'démarrage sans session : page publique avec Login',
         (tester) async {
       tester.view.physicalSize = const Size(1920, 1080);
@@ -88,8 +87,8 @@ void main() {
                   '"is_email_verified":true,"totp_enabled":false,'
                   '"created_at":"2026-12-19T10:00:00"}' : '[]',
           200)));
-      expect(find.byType(AppShell), connected ? findsOneWidget : findsNothing);
-      expect(find.byType(HomeScreen), connected ? findsNothing : findsOneWidget);
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(find.text('Déconnexion'), connected ? findsOneWidget : findsNothing);
       expect(find.text('Login'), connected ? findsNothing : findsOneWidget);
     });
   }

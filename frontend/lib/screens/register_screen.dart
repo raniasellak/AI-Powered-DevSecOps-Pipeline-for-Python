@@ -6,7 +6,6 @@ import '../widgets/ip_widgets.dart';
 import '../widgets/password_strength.dart';
 import 'login_screen.dart';
 import 'home_screen.dart';
-import 'profile_screen.dart';
 import '../services/api_service.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -73,7 +72,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 tokens['refresh_token'] as String);
             if (!mounted) return;
             Navigator.pushAndRemoveUntil(context,
-                MaterialPageRoute(builder: (_) => const AppShell()),
+                MaterialPageRoute(builder: (_) => const HomeScreen()),
                 (_) => false);
           }
         } else {

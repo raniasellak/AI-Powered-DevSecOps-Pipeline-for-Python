@@ -258,14 +258,19 @@ class ApiService {
 
   /// Logout
   static Future<void> logout() async {
-    final headers = await authHeaders(); // peut renouveler les jetons
-    final refresh = await getRefreshToken() ?? '';
-    await http.post(
-      Uri.parse('$baseUrl/auth/logout'),
-      headers: headers,
-      body: jsonEncode({'refresh_token': refresh}),
-    );
-    await clearTokens();
+    try {
+      final headers = await authHeaders(); // peut renouveler les jetons
+      final refresh = await getRefreshToken() ?? '';
+      await http.post(
+        Uri.parse('$baseUrl/auth/logout'),
+        headers: headers,
+        body: jsonEncode({'refresh_token': refresh}),
+      );
+    } catch (_) {
+      // serveur injoignable : la session est quand même effacée ici
+    } finally {
+      await clearTokens();
+    }
   }
 
   // ── Organisations ──────────────────────────────────────────────────────────

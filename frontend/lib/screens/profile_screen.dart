@@ -4,7 +4,7 @@ import 'dart:convert';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ip_widgets.dart';
-import 'login_screen.dart';
+import 'home_screen.dart';
 import 'members_screen.dart';
 import 'invoices_screen.dart';
 import 'stats_screen.dart';
@@ -352,7 +352,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await ApiService.logout();
     if (!mounted) return;
     Navigator.pushAndRemoveUntil(context,
-        MaterialPageRoute(builder: (_) => const LoginScreen()), (_) => false);
+        MaterialPageRoute(builder: (_) => const HomeScreen()), (_) => false);
   }
 
   @override
