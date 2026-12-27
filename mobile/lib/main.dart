@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'screens/login_screen.dart';
 import 'screens/pay_link_screen.dart';
 import 'screens/profile_screen.dart';
+import 'screens/startup_screen.dart';
 import 'theme/app_theme.dart';
 
 void main() => runApp(const InvoicePayApp());
@@ -19,8 +20,9 @@ class InvoicePayApp extends StatelessWidget {
         theme: AppTheme.theme,
         darkTheme: AppTheme.darkTheme,
         themeMode: mode,
-        initialRoute: '/login',
+        initialRoute: '/',
         routes: {
+          '/': (_) => const StartupScreen(),
           '/login': (_) => const LoginScreen(),
           '/profile': (_) => const ProfileScreen(),
           '/pay': (_) => const PayLinkScreen(),

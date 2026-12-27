@@ -253,6 +253,11 @@ class ApiService {
   Future<Uint8List> getInvoicePdf(String id) async =>
       (await _send('GET', '/v1/invoices/$id/pdf')).bodyBytes;
 
+  /// Compare l'empreinte SHA-256 du PDF recalculée par le serveur à celles
+  /// enregistrée et ancrée à la création (« valid », « recomputed_hash »…).
+  Future<Map<String, dynamic>> verifyInvoice(String id) async =>
+      await request('GET', '/v1/invoices/$id/verify') as Map<String, dynamic>;
+
   /// Génère le lien de paiement signé
   Future<Map<String, dynamic>> getPayLink(String invoiceId) async =>
       await request('POST', '/v1/invoices/$invoiceId/pay-link')

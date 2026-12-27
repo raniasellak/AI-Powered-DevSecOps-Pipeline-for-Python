@@ -83,6 +83,39 @@ class AuthService {
         key: _refreshKey, value: data['refresh_token'] as String);
   }
 
+  /// Reprend la session gardée sur l'appareil au démarrage de l'app.
+  ///
+  /// Le jeton de rafraîchissement est échangé contre de nouveaux jetons.
+  /// Renvoie false s'il faut se reconnecter. Serveur injoignable : la session
+  /// est gardée, l'accueil affichera l'erreur avec un bouton « Réessayer ».
+  Future<bool> restoreSession() async {
+    try {
+      final refresh = await _storage.read(key: _refreshKey);
+      if (refresh == null) return false;
+      final http.Response res;
+      try {
+        res = await _client
+            .post(
+              Uri.parse('$apiBaseUrl/auth/refresh'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({'refresh_token': refresh}),
+            )
+            .timeout(_timeout);
+      } catch (_) {
+        return true;
+      }
+      if (res.statusCode == 200) {
+        await saveTokens(jsonDecode(res.body) as Map<String, dynamic>);
+        return true;
+      }
+      if (res.statusCode >= 500) return true;
+      await _clearTokens(); // jeton expiré, révoqué ou refusé
+      return false;
+    } catch (_) {
+      return false; // stockage illisible : retour à la connexion
+    }
+  }
+
   /// Révoque la session côté serveur, puis efface toujours les jetons locaux.
   Future<void> logout() async {
     try {

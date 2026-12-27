@@ -8,6 +8,7 @@ import '../widgets/ip_widgets.dart';
 import '../widgets/pay_link_dialog.dart';
 import '../widgets/pdf_button.dart';
 import '../widgets/status_chip.dart';
+import '../widgets/verify_button.dart';
 
 /// Écran P3 — Détail d'une facture
 class InvoiceDetailScreen extends StatelessWidget {
@@ -56,6 +57,8 @@ class InvoiceDetailScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           PdfButton(api: api, invoiceId: entry.id, number: entry.number),
+          const SizedBox(height: 12),
+          VerifyButton(api: api, invoiceId: entry.id),
           if (entry.canCreatePayLink) ...[
             const SizedBox(height: 16),
             IPButton(
