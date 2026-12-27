@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ip_widgets.dart';
@@ -111,7 +111,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(20),
                       border: Border.all(color: Colors.white.withValues(alpha: 0.2))),
-                  child: const Text('â† Back to Home', style: TextStyle(color: Colors.white70, fontSize: 12)))),
+                  child: const Text('← Back to Home', style: TextStyle(color: Colors.white70, fontSize: 12)))),
               const SizedBox(width: 10),
               const ThemeToggleBtn(),
             ])),
@@ -143,11 +143,11 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 28),
             // Trust badges
             Row(children: [
-              _trustBadge('â­', '4.9/5', 'Rating'),
+              _trustBadge('⭐', '4.9/5', 'Rating'),
               const SizedBox(width: 16),
-              _trustBadge('ðŸ”’', '100%', 'Secure'),
+              _trustBadge('🔒', '100%', 'Secure'),
               const SizedBox(width: 16),
-              _trustBadge('ðŸ’°', 'Escrow', 'Protected'),
+              _trustBadge('💰', 'Escrow', 'Protected'),
             ]),
           ],
         )),
@@ -215,7 +215,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ]),
             ]),
             const SizedBox(height: 32),
-            Text('Welcome back ðŸ‘‹', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: AppTheme.textColor(context))),
+            Text('Welcome back 👋', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: AppTheme.textColor(context))),
             const SizedBox(height: 6),
             Text('Sign in to your InvoicePay account', style: TextStyle(fontSize: 14, color: AppTheme.textMutedColor(context))),
             const SizedBox(height: 32),
@@ -269,9 +269,9 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Text('or continue with', style: TextStyle(fontSize: 12, color: AppTheme.textMutedColor(context)))), Expanded(child: Divider(color: AppTheme.borderColor(context)))]),
         const SizedBox(height: 14),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          _socialBtn('ðŸ”µ', 'Google'),
+          _socialBtn('🔵', 'Google'),
           const SizedBox(width: 10),
-          _socialBtn('â¬›', 'GitHub'),
+          _socialBtn('⬛', 'GitHub'),
         ]),
       ],
     )));
