@@ -23,7 +23,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override void dispose() { _emailCtrl.dispose(); _passwordCtrl.dispose(); super.dispose(); }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_loading || !_formKey.currentState!.validate()) return;
     setState(() { _loading = true; _error = null; });
     try {
       final result = await ApiService.login(_emailCtrl.text.trim(), _passwordCtrl.text);
@@ -245,10 +245,11 @@ class _LoginScreenState extends State<LoginScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         IPTextField(controller: _emailCtrl, label: 'Email address', icon: Icons.email_outlined,
-            keyboardType: TextInputType.emailAddress,
+            keyboardType: TextInputType.emailAddress, onSubmitted: (_) => _submit(),
             validator: (v) { if (v == null || v.isEmpty) return 'Email required'; if (!v.contains('@')) return 'Invalid email'; return null; }),
         const SizedBox(height: 14),
         IPTextField(controller: _passwordCtrl, label: 'Password', icon: Icons.lock_outline, obscure: _obscure,
+            onSubmitted: (_) => _submit(),
             suffix: IconButton(icon: Icon(_obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
                 color: AppTheme.textMuted, size: 20), onPressed: () => setState(() => _obscure = !_obscure)),
             validator: (v) => (v == null || v.isEmpty) ? 'Password required' : null),

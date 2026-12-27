@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -40,13 +41,94 @@ class ApiService {
 
   // ── Token storage ──────────────────────────────────────────────────────────
 
+  /// Vrai si une session est gardée dans ce navigateur (affichage seulement :
+  /// les droits sont toujours contrôlés par l'API).
+  static final ValueNotifier<bool> connected = ValueNotifier(false);
+
+  /// Renouvellement en cours, partagé par toutes les requêtes : le jeton de
+  /// rafraîchissement ne sert qu'une fois, un rejeu couperait la session.
+  static Future<String?>? _refreshing;
+
   static Future<void> saveTokens(String access, String refresh) async {
     await _storage.write(key: 'access_token', value: access);
     await _storage.write(key: 'refresh_token', value: refresh);
+    connected.value = true;
   }
 
+  /// Jeton d'accès, renouvelé s'il a expiré. Null si la session est finie.
   static Future<String?> getAccessToken() async {
-    return _storage.read(key: 'access_token');
+    final token = await _storage.read(key: 'access_token');
+    if (token == null || !_isExpired(token)) return token;
+    return _refreshing ??=
+        _refreshSession(token).whenComplete(() => _refreshing = null);
+  }
+
+  /// Date d'expiration lue dans le jeton (marge de 30 s). Un jeton illisible
+  /// est laissé tel quel : l'API décidera.
+  static bool _isExpired(String token) {
+    try {
+      final payload = jsonDecode(utf8.decode(
+          base64Url.decode(base64Url.normalize(token.split('.')[1]))));
+      final exp = DateTime.fromMillisecondsSinceEpoch(
+          (payload['exp'] as num).toInt() * 1000);
+      return DateTime.now().isAfter(exp.subtract(const Duration(seconds: 30)));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<String?> _refreshSession(String expired) async {
+    final refresh = await getRefreshToken();
+    if (refresh == null || refresh.isEmpty) {
+      await clearTokens();
+      return null;
+    }
+    final http.Response r;
+    try {
+      r = await http.post(
+        Uri.parse('$baseUrl/auth/refresh'),
+        headers: _jsonHeaders,
+        body: jsonEncode({'refresh_token': refresh}),
+      );
+    } catch (_) {
+      return expired; // serveur injoignable : la session est gardée
+    }
+    // Déconnexion ou renouvellement dans un autre onglet pendant l'appel
+    if (await getRefreshToken() != refresh) {
+      return _storage.read(key: 'access_token');
+    }
+    if (r.statusCode == 200) {
+      final tokens = jsonDecode(r.body);
+      await saveTokens(tokens['access_token'], tokens['refresh_token']);
+      return tokens['access_token'] as String;
+    }
+    if (r.statusCode == 401) {
+      await clearTokens();
+      return null;
+    }
+    return expired;
+  }
+
+  /// Au démarrage : vrai si une session gardée est encore acceptée par l'API.
+  static Future<bool> restoreSession() async {
+    try {
+      final token = await getAccessToken();
+      if (token == null || token.isEmpty) return false;
+      try {
+        final r = await http.get(Uri.parse('$baseUrl/auth/me'),
+            headers: {'Authorization': 'Bearer $token'});
+        if (r.statusCode == 401) {
+          await clearTokens();
+          return false;
+        }
+      } catch (_) {
+        // serveur injoignable : la session est gardée
+      }
+      connected.value = true;
+      return true;
+    } catch (_) {
+      return false; // stockage illisible : page publique
+    }
   }
 
   static Future<String?> getRefreshToken() async {
@@ -56,6 +138,7 @@ class ApiService {
   static Future<void> clearTokens() async {
     await _storage.delete(key: 'access_token');
     await _storage.delete(key: 'refresh_token');
+    connected.value = false;
   }
 
   static Map<String, String> get _jsonHeaders => {
@@ -175,8 +258,8 @@ class ApiService {
 
   /// Logout
   static Future<void> logout() async {
+    final headers = await authHeaders(); // peut renouveler les jetons
     final refresh = await getRefreshToken() ?? '';
-    final headers = await authHeaders();
     await http.post(
       Uri.parse('$baseUrl/auth/logout'),
       headers: headers,
