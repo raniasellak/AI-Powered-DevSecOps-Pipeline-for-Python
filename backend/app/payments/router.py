@@ -82,6 +82,54 @@ def _invoice_for(db: Session, mission_id: uuid.UUID) -> Invoice | None:
     return db.scalar(select(Invoice).where(Invoice.mission_id == mission_id))
 
 
+# Etats PayPal d'une commande deja validee par le payeur : ne jamais en recreer
+ORDER_APPROVED = "APPROVED"
+ORDER_COMPLETED = "COMPLETED"
+
+
+def _aware(dt: datetime) -> datetime:
+    # SQLite relit les dates sans fuseau
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+def _is_stale(payment: models.Payment) -> bool:
+    """Paiement en attente sans lien PayPal, ou plus vieux que la duree de vie
+    d'une commande PayPal non validee."""
+    if payment.approve_url is None or payment.paypal_order_id is None:
+        return True
+    age = datetime.now(UTC) - _aware(payment.created_at)
+    return age > timedelta(minutes=settings.payment_pending_ttl_minutes)
+
+
+def _release_stale(db: Session, payment: models.Payment) -> None:
+    """Libere un paiement abandonne, apres avoir verifie aupres de PayPal que
+    le payeur ne l'a pas valide (sinon il pourrait payer deux fois).
+
+    - commande validee : on demande l'encaissement, puis 409 ;
+    - commande deja encaissee : 409, le webhook va confirmer ;
+    - commande inconnue ou expiree : le paiement passe a « failed ».
+    """
+    if payment.paypal_order_id is not None:
+        try:
+            order_status = paypal_client.get_order_status(
+                order_id=payment.paypal_order_id
+            )
+            if order_status == ORDER_APPROVED:
+                paypal_client.capture_order(
+                    order_id=payment.paypal_order_id,
+                    request_id=f"{payment.idempotency_key}-capture",
+                )
+        except paypal_client.PayPalError:
+            raise HTTPException(
+                status.HTTP_502_BAD_GATEWAY, "Service de paiement indisponible."
+            ) from None
+        if order_status in (ORDER_APPROVED, ORDER_COMPLETED):
+            raise _conflict("Paiement deja valide chez PayPal : encaissement en cours.")
+    logger.info("Paiement %s abandonne : nouvelle commande PayPal", payment.id)
+    payment.status = models.PAYMENT_FAILED
+    db.commit()
+
+
 def _open_payment(db: Session, mission_id: uuid.UUID) -> models.Payment | None:
     return db.scalar(
         select(models.Payment).where(
@@ -146,10 +194,13 @@ def pay_mission(
         existing is not None and existing.status == models.PAYMENT_CAPTURED
     ):
         raise _conflict("Mission deja payee.")
-    if existing is not None:
+    if existing is not None and not _is_stale(existing):
         # Double clic ou nouvel essai : meme paiement, aucun second debit
         response.status_code = status.HTTP_200_OK
         return existing
+    if existing is not None:
+        # Paiement abandonne (PayPal ferme sans valider) : on en recree un
+        _release_stale(db, existing)
     invoice = _invoice_for(db, mission.id)
     if mission.status != mission_models.MISSION_INVOICED or invoice is None:
         raise _conflict("La mission doit etre facturee avant paiement.")

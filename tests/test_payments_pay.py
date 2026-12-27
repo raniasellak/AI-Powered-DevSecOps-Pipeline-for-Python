@@ -7,6 +7,7 @@
 
 import json
 import uuid
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import httpx
@@ -25,11 +26,24 @@ from backend.app.payments.models import PAYMENT_FAILED, Payment
 
 
 class FakePayPal:
-    """Remplace paypal_client.create_order : aucun appel reseau."""
+    """Remplace le client PayPal : aucun appel reseau."""
 
     def __init__(self):
         self.calls = []
         self.down = False
+        # etat renvoye pour une commande existante (None = expiree, inconnue)
+        self.order_status = None
+        self.status_checks = []
+        self.captures = []
+
+    def get_order_status(self, *, order_id):
+        if self.down:
+            raise paypal_client.PayPalError("PayPal injoignable")
+        self.status_checks.append(order_id)
+        return self.order_status
+
+    def capture_order(self, *, order_id, request_id):
+        self.captures.append((order_id, request_id))
 
     def __call__(self, **kwargs):
         if self.down:
@@ -45,6 +59,8 @@ class FakePayPal:
 def paypal(monkeypatch):
     fake = FakePayPal()
     monkeypatch.setattr(paypal_client, "create_order", fake)
+    monkeypatch.setattr(paypal_client, "get_order_status", fake.get_order_status)
+    monkeypatch.setattr(paypal_client, "capture_order", fake.capture_order)
     return fake
 
 
@@ -254,6 +270,113 @@ def test_score_de_fraude_eleve_ne_bloque_pas(client, world, paypal):
 # --- Double validation au-dessus du seuil --------------------------------
 
 BIG_AMOUNT = Decimal("10000.00")  # egal au seuil par defaut : deja concerne
+
+
+# --- Paiement abandonne (PayPal ferme sans valider) ---------------------------
+
+
+def _age_payment(world, hours=4, **values):
+    """Vieillit le paiement en attente de la mission (et change d'autres champs)."""
+    with SessionLocal() as db:
+        payment = (
+            db.query(Payment).filter_by(mission_id=uuid.UUID(world["mission"])).one()
+        )
+        payment.created_at = datetime.now(UTC) - timedelta(hours=hours)
+        for key, value in values.items():
+            setattr(payment, key, value)
+        db.commit()
+
+
+def _statuses(world):
+    with SessionLocal() as db:
+        rows = db.query(Payment).filter_by(mission_id=uuid.UUID(world["mission"]))
+        return sorted(p.status for p in rows)
+
+
+def test_paiement_recent_garde_le_meme_lien(client, world, paypal):
+    first = _pay(client, world).json()
+    _age_payment(world, hours=2)
+    again = _pay(client, world)
+    assert again.status_code == 200
+    assert again.json()["approve_url"] == first["approve_url"]
+    assert paypal.status_checks == []
+
+
+def test_paiement_abandonne_nouvelle_commande(client, world, paypal):
+    first = _pay(client, world).json()
+    _age_payment(world)  # plus de 3 h : la commande PayPal a expire
+    paypal.order_status = None
+    r = _pay(client, world)
+    assert r.status_code == 201
+    assert r.json()["approve_url"] != first["approve_url"]
+    assert len(paypal.calls) == 2
+    assert paypal.status_checks == ["ORDER-1"]
+    assert _statuses(world) == [PAYMENT_FAILED, "pending"]
+    # double clic sur le nouveau paiement : toujours le meme
+    assert _pay(client, world).json()["approve_url"] == r.json()["approve_url"]
+
+
+def test_commande_annulee_chez_paypal_remplacee(client, world, paypal):
+    _pay(client, world)
+    _age_payment(world)
+    paypal.order_status = "VOIDED"
+    assert _pay(client, world).status_code == 201
+    assert _statuses(world) == [PAYMENT_FAILED, "pending"]
+
+
+def test_paiement_sans_lien_recree_tout_de_suite(client, world, paypal):
+    _pay(client, world)
+    _age_payment(world, hours=0, approve_url=None, paypal_order_id=None)
+    r = _pay(client, world)
+    assert r.status_code == 201
+    assert paypal.status_checks == []  # aucune commande PayPal a verifier
+    assert len(paypal.calls) == 2
+
+
+def test_commande_validee_encaissee_sans_doublon(client, world, paypal):
+    payment = _pay(client, world).json()
+    _age_payment(world)
+    paypal.order_status = "APPROVED"
+    r = _pay(client, world)
+    assert r.status_code == 409
+    assert "encaissement en cours" in r.json()["detail"]
+    with SessionLocal() as db:
+        key = db.get(Payment, uuid.UUID(payment["id"])).idempotency_key
+    assert paypal.captures == [("ORDER-1", f"{key}-capture")]
+    assert len(paypal.calls) == 1  # aucune nouvelle commande
+    assert _statuses(world) == ["pending"]
+
+
+def test_commande_deja_encaissee_jamais_recreee(client, world, paypal):
+    _pay(client, world)
+    _age_payment(world)
+    paypal.order_status = "COMPLETED"
+    assert _pay(client, world).status_code == 409
+    assert paypal.captures == []
+    assert len(paypal.calls) == 1
+    assert _statuses(world) == ["pending"]
+
+
+def test_paypal_en_panne_paiement_abandonne_garde(client, world, paypal):
+    _pay(client, world)
+    _age_payment(world)
+    paypal.down = True
+    assert _pay(client, world).status_code == 502
+    assert _statuses(world) == ["pending"]
+
+
+def test_lecture_commande_paypal(monkeypatch):
+    def handler(request):
+        if request.url.path == "/v1/oauth2/token":
+            return httpx.Response(200, json={"access_token": "jeton"})
+        assert request.method == "GET"
+        if request.url.path.endswith("/EXPIREE"):
+            return httpx.Response(404, json={})
+        return httpx.Response(200, json={"id": "ORDER-1", "status": "APPROVED"})
+
+    _mock_paypal(monkeypatch, handler)
+    assert paypal_client.get_order_status(order_id="ORDER-1") == "APPROVED"
+    assert paypal_client.get_order_status(order_id="EXPIREE") is None
 
 
 def _second_approval(client, world, who="finance2"):

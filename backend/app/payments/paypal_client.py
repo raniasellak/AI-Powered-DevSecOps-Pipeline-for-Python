@@ -40,19 +40,26 @@ def _access_token(client: httpx.Client) -> str:
     return response.json()["access_token"]
 
 
-def _post(path: str, **kwargs) -> httpx.Response:
-    """POST authentifie vers PayPal ; reseau en panne -> PayPalError."""
+def _send(method: str, path: str, **kwargs) -> httpx.Response:
+    """Requete authentifiee vers PayPal ; reseau en panne -> PayPalError."""
     headers = kwargs.pop("headers", {})
     try:
         with httpx.Client(
             base_url=settings.paypal_base_url, timeout=TIMEOUT_SECONDS
         ) as client:
             token = _access_token(client)
-            return client.post(
-                path, headers={"Authorization": f"Bearer {token}", **headers}, **kwargs
+            return client.request(
+                method,
+                path,
+                headers={"Authorization": f"Bearer {token}", **headers},
+                **kwargs,
             )
     except httpx.HTTPError as exc:
         raise PayPalError("PayPal injoignable") from exc
+
+
+def _post(path: str, **kwargs) -> httpx.Response:
+    return _send("POST", path, **kwargs)
 
 
 def create_order(
@@ -115,6 +122,19 @@ def capture_order(*, order_id: str, request_id: str) -> None:
     )
     if response.status_code not in (200, 201):
         raise PayPalError(f"Capture PayPal refusee ({response.status_code})")
+
+
+def get_order_status(*, order_id: str) -> str | None:
+    """Etat d'une commande (CREATED, APPROVED, COMPLETED, VOIDED...).
+
+    None si PayPal ne la connait plus : une commande non validee expire.
+    """
+    response = _send("GET", f"/v2/checkout/orders/{order_id}")
+    if response.status_code == 404:
+        return None
+    if response.status_code != 200:
+        raise PayPalError(f"Lecture de commande refusee ({response.status_code})")
+    return response.json().get("status")
 
 
 # En-tetes ajoutes par PayPal a chaque webhook -> champs de la verification
